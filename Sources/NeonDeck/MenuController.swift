@@ -8,14 +8,25 @@ import ServiceManagement
 final class MenuController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let deck: DeckController
+    private let meter: MenuBarMeter
 
     init(deck: DeckController) {
         self.deck = deck
+        meter = MenuBarMeter(button: statusItem.button!)
         super.init()
-        statusItem.button?.image = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: "NeonDeck")
+        deck.onFrame = { [weak self] frame in self?.showMeter(frame) }
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+    }
+
+    /// Called when the deck's settings change, because frames stop arriving when nothing needs the audio.
+    func deckChanged() {
+        if !deck.config.menuBarShowsBars { meter.showIcon() }
+    }
+
+    private func showMeter(_ frame: SpectrumFrame) {
+        if deck.config.menuBarShowsBars { meter.show(frame, theme: deck.config.displayTheme, width: deck.config.menuBarWidth) } else { meter.showIcon() }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -23,6 +34,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         let config = deck.config
 
         menu.addItem(disabled(statusText))
+        menu.addItem(ActionItem(config.deckHidden ? "Show Deck" : "Hide Deck") { [deck] in deck.update { $0.deckHidden.toggle() } })
         menu.addItem(.separator())
 
         menu.addItem(disabled("Listen To"))
@@ -82,6 +94,24 @@ final class MenuController: NSObject, NSMenuDelegate {
             frameRate.addItem(ActionItem(title, checked: config.frameRate == value) { [deck] in deck.update { $0.frameRate = value } })
         }
         menu.addItem(submenu("Frame Rate", frameRate))
+
+        let menuBar = NSMenu()
+        let menuBarNames: [MenuBarDisplay: String] = [
+            .icon: "Plain Icon", .barsWhenHidden: "Live Bars While the Deck Is Hidden", .bars: "Live Bars Always",
+        ]
+        for value in MenuBarDisplay.allCases {
+            menuBar.addItem(ActionItem(menuBarNames[value]!, checked: config.menuBarDisplay == value) { [deck] in
+                deck.update { $0.menuBarDisplay = value }
+            })
+        }
+        menuBar.addItem(.separator())
+        menuBar.addItem(disabled("Width"))
+        for value in MenuBarWidth.allCases {
+            menuBar.addItem(ActionItem("\(value.displayName) (\(value.columns) bars)", checked: config.menuBarWidth == value) { [deck] in
+                deck.update { $0.menuBarWidth = value }
+            })
+        }
+        menu.addItem(submenu("Menu Bar Icon", menuBar))
         menu.addItem(.separator())
 
         menu.addItem(ToggleItem("Show Background", on: config.showBackground) { [deck] in deck.update { $0.showBackground.toggle() } })
@@ -163,7 +193,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     private var statusText: String {
-        switch deck.feed.state {
+        if !deck.config.needsAudio { return "Deck hidden. Not listening." }
+        return switch deck.feed.state {
         case .idle: "Not listening"
         case .running(.system): "Listening to all system audio"
         case .running(.app(let id)): "Listening to \(Self.name(of: id))"

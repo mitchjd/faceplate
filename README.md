@@ -16,11 +16,12 @@ Remember the head units with the neon-blue graphic equalizer that danced to ever
 
   <img src="docs/neondeck-vertical.png" alt="NeonDeck turned sideways as a tall column" width="120">
 
+- **Tuck it into the menu bar.** Hide the deck when you want your screen back. The menu bar icon turns into a tiny live spectrum with peak caps, so the music still has its lights.
 - **Random light shows.** Every so often a wave, a scanner sweep, a sparkle or a ripple passes through in accent colors, like the demo animations on old stereos. Choose how often they play and which styles you like, or turn them off.
-- **Themes.** Head Unit cyan, Amber VFD, Green VFD and Magenta. Each theme sets its own colors and glow.
-- **Tune the glow.** Sliders adjust the glow, afterglow and scanlines to taste, and Reset to Theme Default puts them back.
+- **Themes.** Head Unit cyan, Amber VFD, Green VFD and Magenta. Each theme has its own colors and its own glow, afterglow and scanlines, tuned so its segments stay crisp.
+- **Tune the glow.** Sliders adjust the glow, afterglow and scanlines to taste. Each theme remembers its own settings, and Reset to Theme Default puts them back.
 - **Frequency labels.** An optional strip under the bars marks 60 Hz up to 16K, the way the real units did.
-- **Light on your battery.** When nothing is playing, NeonDeck stops redrawing. A 30 fps Battery Saver mode is in the menu.
+- **Light on your battery.** When nothing is playing, NeonDeck stops redrawing. A 30 fps Battery Saver mode is in the menu. With the deck hidden and the plain menu bar icon, NeonDeck stops listening altogether.
 
 ## Requirements
 
@@ -55,13 +56,15 @@ NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock ic
 
 | Menu item | What it does |
 | --- | --- |
+| **Hide Deck / Show Deck** | Put the deck away, or bring it back. While it's hidden, the menu bar icon can show live bars. |
 | **Listen To** | All system audio, or one app. Apps playing right now show a ♪. |
 | **Theme** | Switch between the built-in themes. |
 | **Orientation** | Make the bars grow up, right, down or left. |
 | **Size** | Small, Medium or Large. You can also drag the window's edges to any size. |
-| **Look** | Sliders for glow, afterglow and scanlines. |
+| **Look** | Sliders for glow, afterglow and scanlines. Each theme keeps its own. |
 | **Effects** | Turn random effects on or off, choose how often they play and which styles, or play one now. |
 | **Frame Rate** | 60 fps for the smoothest motion, or 30 fps to save battery. |
+| **Menu Bar Icon** | A plain icon, live bars while the deck is hidden (the default), or live bars all the time. Choose a width: Compact, Wide (the default) or Extra Wide. |
 | **Show Background** | Show the dark glass panel, or float the bars on their own. |
 | **Frequency Labels** | Show or hide the frequency strip. |
 | **Always on Top** | Keep the deck above other windows. |
@@ -75,6 +78,7 @@ Checkboxes stay open when you click them, so you can change several things at on
 - Drag the deck from anywhere on its bars to move it.
 - NeonDeck remembers its position, size and settings between launches.
 - Before turning on **Open at Login**, move NeonDeck into your Applications folder, so macOS opens it from a place that won't change.
+- If the deck is hidden and you can't find the NeonDeck icon (a full menu bar hides icons that don't fit), open NeonDeck again from your Applications folder and the deck comes back.
 - If the app you picked closes, NeonDeck shows all system audio until you open that app again, then switches back to it by itself.
 
 ## Privacy

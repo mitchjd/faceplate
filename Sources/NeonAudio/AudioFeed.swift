@@ -46,14 +46,19 @@ public final class AudioFeed {
     /// Safe to call repeatedly. The same choice keeps the running tap.
     public func select(_ source: AudioSource) {
         requested = source
+        stopped = false
         reconcile()
     }
 
+    /// Releases the tap. It stays released, even as apps start and stop playing, until the next `select`.
     public func stop() {
+        stopped = true
         capture = nil
         target = nil
         state = .idle
     }
+
+    private var stopped = false
 
     public func setStyle(_ style: SpectrumStyle) {
         guard style != analyzer.style else { return }
@@ -75,6 +80,7 @@ public final class AudioFeed {
     private let silence = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
 
     private func reconcile() {
+        guard !stopped else { return }
         let want: TapTarget
         let wantState: State
         switch requested {

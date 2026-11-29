@@ -84,11 +84,9 @@ public struct Look: Hashable, Codable, Sendable {
         (self.hotCore, self.afterglow, self.scanlines, self.glass) = (hotCore, afterglow, scanlines, glass)
     }
 
+    /// The backlit LCD look, and the fallback for imported themes that don't set one.
     public static let headUnit = Look(bloom: 0.75, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.18,
                                       afterglow: 0.12, scanlines: 0.08, glass: 0.6)
-    /// Vacuum fluorescent displays glow softer and fade slower than an LCD.
-    public static let vfd = Look(bloom: 1.0, bloomRadius: 14, cornerRadius: 0.45, hotCore: 0.3,
-                                 afterglow: 0.2, scanlines: 0.06, glass: 0.45)
 }
 
 public struct Theme: Hashable, Codable, Sendable {
@@ -104,33 +102,48 @@ public struct Theme: Hashable, Codable, Sendable {
     public var accents: [RGBA]
     public var look: Look
 
+    /// Each preset has its own look, tuned to its colors. A bright color such as green needs less bloom
+    /// than cyan, or the glow swallows the gaps between segments.
     public static let presets: [Theme] = [
         Theme(name: "Head Unit", lit: RGBA(0.05, 0.85, 1), peak: RGBA(1, 0.18, 0.12), ghost: RGBA(0.05, 0.85, 1, 0.07),
-              background: RGBA(0.03, 0.03, 0.03), glow: 0.45, accents: [RGBA(1, 0.55, 0.1), RGBA(1, 0.2, 0.6)], look: .headUnit),
+              background: RGBA(0.03, 0.03, 0.03), glow: 0.45, accents: [RGBA(1, 0.55, 0.1), RGBA(1, 0.2, 0.6)],
+              look: .headUnit),
+        // Vacuum fluorescent displays glow softer and fade slower than an LCD.
         Theme(name: "Amber VFD", lit: RGBA(1, 0.62, 0.1), peak: RGBA(1, 0.9, 0.6), ghost: RGBA(1, 0.62, 0.1, 0.07),
-              background: RGBA(0.03, 0.02, 0.01), glow: 0.5, accents: [RGBA(0.3, 0.85, 1), RGBA(1, 1, 0.92)], look: .vfd),
-        Theme(name: "Green VFD", lit: RGBA(0.3, 1, 0.75), peak: RGBA(0.85, 1, 0.9), ghost: RGBA(0.3, 1, 0.75, 0.07),
-              background: RGBA(0.01, 0.03, 0.02), glow: 0.5, accents: [RGBA(1, 0.65, 0.15), RGBA(1, 1, 0.92)], look: .vfd),
+              background: RGBA(0.03, 0.02, 0.01), glow: 0.45, accents: [RGBA(0.3, 0.85, 1), RGBA(1, 1, 0.92)],
+              look: Look(bloom: 0.85, bloomRadius: 13, cornerRadius: 0.4, hotCore: 0.22,
+                         afterglow: 0.2, scanlines: 0.06, glass: 0.45)),
+        Theme(name: "Green VFD", lit: RGBA(0.2, 0.95, 0.6), peak: RGBA(0.85, 1, 0.9), ghost: RGBA(0.2, 0.95, 0.6, 0.06),
+              background: RGBA(0.01, 0.03, 0.02), glow: 0.3, accents: [RGBA(1, 0.65, 0.15), RGBA(1, 1, 0.92)],
+              look: Look(bloom: 0.45, bloomRadius: 9, cornerRadius: 0.35, hotCore: 0.08,
+                         afterglow: 0.16, scanlines: 0.04, glass: 0.45)),
         Theme(name: "Magenta", lit: RGBA(1, 0.25, 0.85), peak: RGBA(0.35, 0.9, 1), ghost: RGBA(1, 0.25, 0.85, 0.07),
-              background: RGBA(0.03, 0.01, 0.03), glow: 0.45, accents: [RGBA(0.3, 0.9, 1), RGBA(1, 0.9, 0.2)], look: .headUnit),
+              background: RGBA(0.03, 0.01, 0.03), glow: 0.45, accents: [RGBA(0.3, 0.9, 1), RGBA(1, 0.9, 0.2)],
+              look: Look(bloom: 0.7, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.15,
+                         afterglow: 0.12, scanlines: 0.08, glass: 0.6)),
     ]
 }
 
 extension Theme {
-    /// Older saved themes lack accents and a look. They take the preset's by name, or fallbacks.
+    /// A built-in theme always loads as this version defines it, so retuning a preset reaches decks saved
+    /// before. The user's own tweaks are kept apart, in `DeckConfig.lookAdjustments`.
+    /// Other themes fill missing fields with fallbacks.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let name = try c.decode(String.self, forKey: .name)
+        if let preset = Theme.presets.first(where: { $0.name == name }) {
+            self = preset
+            return
+        }
         let peak = try c.decode(RGBA.self, forKey: .peak)
-        let preset = Theme.presets.first { $0.name == name }
         self.name = name
         self.peak = peak
         lit = try c.decode(RGBA.self, forKey: .lit)
         ghost = try c.decode(RGBA.self, forKey: .ghost)
         background = try c.decode(RGBA.self, forKey: .background)
         glow = try c.decode(Float.self, forKey: .glow)
-        accents = try c.decodeIfPresent([RGBA].self, forKey: .accents) ?? preset?.accents ?? [peak, peak]
-        look = try c.decodeIfPresent(Look.self, forKey: .look) ?? preset?.look ?? .headUnit
+        accents = try c.decodeIfPresent([RGBA].self, forKey: .accents) ?? [peak, peak]
+        look = try c.decodeIfPresent(Look.self, forKey: .look) ?? .headUnit
     }
 }
 
@@ -206,8 +219,7 @@ public enum FrameRate: Int, Hashable, Codable, Sendable, CaseIterable {
     case batterySaver = 30
 }
 
-/// The user's tweaks on top of the theme's look. Each value multiplies the theme's own, so 1 changes nothing
-/// and switching themes keeps the tweak.
+/// The user's tweaks on top of a theme's look. Each value multiplies the theme's own, so 1 changes nothing.
 public struct LookAdjustment: Hashable, Codable, Sendable {
     /// Scales both the wide bloom and each segment's own halo.
     public var glow: Double
@@ -267,17 +279,41 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     public var orientation: Orientation
     public var frameRate: FrameRate
     public var effects: EffectSettings
-    public var lookAdjustment: LookAdjustment
+    /// The user's look tweaks, by theme name. A theme with no entry draws as designed.
+    public var lookAdjustments: [String: LookAdjustment]
+    /// The deck window is put away. The menu bar item stays, and can show the bars instead.
+    public var deckHidden: Bool
+    public var menuBarDisplay: MenuBarDisplay
+    public var menuBarWidth: MenuBarWidth
 
     public static let `default`: DeckConfig = {
         var config = DeckConfig(
             source: .system, theme: Theme.presets[0],
             layout: [PlacedElement(element: .spectrum(.headUnit), rect: .full)],
             frame: nil, opacity: 1, alwaysOnTop: true, clickThrough: false, showBackground: false,
-            orientation: .up, frameRate: .smooth, effects: .default, lookAdjustment: .none)
+            orientation: .up, frameRate: .smooth, effects: .default, lookAdjustments: [:],
+            deckHidden: false, menuBarDisplay: .barsWhenHidden, menuBarWidth: .wide)
         config.showsFrequencyLabels = true
         return config
     }()
+
+    /// The current theme's tweaks. Each theme keeps its own, so tuning one leaves the others as they were.
+    public var lookAdjustment: LookAdjustment {
+        get { lookAdjustments[theme.name] ?? .none }
+        set { lookAdjustments[theme.name] = newValue == .none ? nil : newValue }
+    }
+
+    /// Audio capture runs while something shows the bars: the deck, or the live menu bar icon.
+    public var needsAudio: Bool { !deckHidden || menuBarDisplay != .icon }
+
+    /// The menu bar icon shows live bars right now.
+    public var menuBarShowsBars: Bool {
+        switch menuBarDisplay {
+        case .icon: false
+        case .barsWhenHidden: deckHidden
+        case .bars: true
+        }
+    }
 
     /// The theme with the user's look tweaks applied. This is what gets drawn.
     public var displayTheme: Theme { theme.adjusted(lookAdjustment) }
@@ -322,6 +358,70 @@ extension DeckConfig {
         orientation = try c.decodeIfPresent(Orientation.self, forKey: .orientation) ?? d.orientation
         frameRate = try c.decodeIfPresent(FrameRate.self, forKey: .frameRate) ?? d.frameRate
         effects = try c.decodeIfPresent(EffectSettings.self, forKey: .effects) ?? d.effects
-        lookAdjustment = try c.decodeIfPresent(LookAdjustment.self, forKey: .lookAdjustment) ?? d.lookAdjustment
+        lookAdjustments = try c.decodeIfPresent([String: LookAdjustment].self, forKey: .lookAdjustments) ?? d.lookAdjustments
+        deckHidden = try c.decodeIfPresent(Bool.self, forKey: .deckHidden) ?? d.deckHidden
+        menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? d.menuBarDisplay
+        menuBarWidth = try c.decodeIfPresent(MenuBarWidth.self, forKey: .menuBarWidth) ?? d.menuBarWidth
+        // Before tweaks were per theme, one tweak applied to every theme. It now belongs to the saved theme.
+        if let shared = try decoder.container(keyedBy: LegacyKeys.self)
+            .decodeIfPresent(LookAdjustment.self, forKey: .lookAdjustment), lookAdjustments.isEmpty {
+            lookAdjustment = shared
+        }
+    }
+
+    private enum LegacyKeys: String, CodingKey { case lookAdjustment }
+}
+
+/// What the menu bar item shows.
+public enum MenuBarDisplay: String, Hashable, Codable, Sendable, CaseIterable {
+    /// The plain icon.
+    case icon
+    /// Live bars while the deck is hidden, the plain icon while it shows.
+    case barsWhenHidden
+    /// Live bars all the time.
+    case bars
+}
+
+/// How wide the live menu bar meter is. A full menu bar hides icons that don't fit, so wider costs room.
+public enum MenuBarWidth: String, Hashable, Codable, Sendable, CaseIterable {
+    case compact, wide, extraWide
+
+    public var columns: Int {
+        switch self {
+        case .compact: 7
+        case .wide: 16
+        case .extraWide: 32
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .compact: "Compact"
+        case .wide: "Wide"
+        case .extraWide: "Extra Wide"
+        }
+    }
+}
+
+/// The small meter in the menu bar: the spectrum folded into a few columns.
+public enum MiniMeter {
+    public struct Column: Hashable, Sendable {
+        /// Lit rows from the bottom.
+        public var lit: Int
+        /// The row holding the peak cap, or nil when there is none.
+        public var peak: Int?
+    }
+
+    /// Each column shows the loudest band in its share of the spectrum.
+    public static func columns(_ frame: SpectrumFrame, count: Int, rows: Int) -> [Column] {
+        let n = frame.levels.count
+        return (0..<count).map { c in
+            let lo = c * n / count, hi = max(lo + 1, (c + 1) * n / count)
+            guard lo < n else { return Column(lit: 0, peak: nil) }
+            let level = frame.levels[lo..<min(hi, n)].max() ?? 0
+            let peak = frame.peaks[lo..<min(hi, n)].max() ?? 0
+            let lit = min(rows, Int((level * Float(rows)).rounded()))
+            return Column(lit: lit, peak: peak > 0.02 ? min(rows - 1, max(lit, Int(peak * Float(rows)))) : nil)
+        }
     }
 }
