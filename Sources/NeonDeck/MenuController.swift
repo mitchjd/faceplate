@@ -1,6 +1,7 @@
 import AppKit
 import NeonAudio
 import NeonCore
+import ServiceManagement
 
 /// The menu bar item. The menu is rebuilt each time it opens, so the app list and check marks are always current.
 @MainActor
@@ -90,6 +91,8 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(ToggleItem("Always on Top", on: config.alwaysOnTop) { [deck] in deck.update { $0.alwaysOnTop.toggle() } })
         menu.addItem(ToggleItem("Click Through", on: config.clickThrough) { [deck] in deck.update { $0.clickThrough.toggle() } })
         menu.addItem(.separator())
+        menu.addItem(ToggleItem("Open at Login", on: SMAppService.mainApp.status == .enabled) { Self.toggleOpenAtLogin() })
+        menu.addItem(.separator())
         menu.addItem(ActionItem("Quit NeonDeck") { NSApp.terminate(nil) })
     }
 
@@ -138,6 +141,25 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         menu.addItem(submenu("Play Now", preview))
         return menu
+    }
+
+    /// macOS owns this setting. It also appears in System Settings > General > Login Items,
+    /// so the checkbox reads the live state instead of keeping its own copy.
+    private static func toggleOpenAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+                if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't change Open at Login"
+            alert.informativeText = "\(error.localizedDescription)\n\nYou can also add NeonDeck in System Settings > General > Login Items."
+            alert.runModal()
+        }
     }
 
     private var statusText: String {

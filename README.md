@@ -66,6 +66,7 @@ NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock ic
 | **Frequency Labels** | Show or hide the frequency strip. |
 | **Always on Top** | Keep the deck above other windows. |
 | **Click Through** | Let clicks pass through to the windows underneath. Turn it off here when you want to move the deck again. |
+| **Open at Login** | Start NeonDeck automatically when you log in. It also appears in System Settings → General → Login Items. |
 
 Checkboxes stay open when you click them, so you can change several things at once.
 
@@ -73,6 +74,7 @@ Checkboxes stay open when you click them, so you can change several things at on
 
 - Drag the deck from anywhere on its bars to move it.
 - NeonDeck remembers its position, size and settings between launches.
+- Before turning on **Open at Login**, move NeonDeck into your Applications folder, so macOS opens it from a place that won't change.
 - If the app you picked closes, NeonDeck shows all system audio until you open that app again, then switches back to it by itself.
 
 ## Privacy
