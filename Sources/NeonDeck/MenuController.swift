@@ -1,5 +1,5 @@
 import AppKit
-import NeonAudio
+import NeonAudioMac
 import NeonCore
 import ServiceManagement
 

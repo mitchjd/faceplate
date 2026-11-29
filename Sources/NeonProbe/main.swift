@@ -4,7 +4,7 @@
 //   neondeck-probe com.spotify.client [seconds]
 //   neondeck-probe system,com.apple.Music [seconds]   switches source at equal intervals
 import AppKit
-import NeonAudio
+import NeonAudioMac
 import NeonCore
 
 let args = CommandLine.arguments.dropFirst()

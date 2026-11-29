@@ -1,7 +1,7 @@
 import AppKit
-import NeonAudio
+import NeonAudioMac
 import NeonCore
-import NeonRender
+import NeonRenderMetal
 
 /// One floating deck: its window, its audio feed, and its display. `config` is the single source of truth,
 /// and `apply()` pushes it into the window, feed, and view.

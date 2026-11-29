@@ -291,3 +291,100 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
     #expect(lit == (0..<32).map { Int((Float($0) / 31 * 6).rounded()) })
 }
 
+// MARK: Portable core: FFT, cell grid, scene
+
+@Test func fftMatchesADirectFourierTransform() {
+    let n = 64
+    let fft = FFT(size: n)
+    let input = (0..<n).map { i in Float(sin(Double(i) * 0.7) + 0.3 * cos(Double(i) * 2.1)) }
+    var out = [Float](repeating: 0, count: n / 2), re = [Float](repeating: 0, count: n), im = re
+    fft.magnitudes(of: input, into: &out, re: &re, im: &im)
+    for k in 0..<n / 2 {
+        var sr = 0.0, si = 0.0
+        for (i, x) in input.enumerated() {
+            sr += Double(x) * cos(2 * .pi * Double(k * i) / Double(n))
+            si -= Double(x) * sin(2 * .pi * Double(k * i) / Double(n))
+        }
+        #expect(abs(Double(out[k]) - (sr * sr + si * si).squareRoot()) < 1e-3, "bin \(k)")
+    }
+}
+
+private func frame(level: Float, peak: Float, bands: Int = 32) -> SpectrumFrame {
+    SpectrumFrame(levels: Array(repeating: level, count: bands), peaks: Array(repeating: peak, count: bands))
+}
+
+@Test func cellGridLightsLevelsAndPeakCapsInTheThemeColors() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    grid.update(frame(level: 0.5, peak: 0.8), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    // Half of 20 rows lit plus one peak cap, in every band.
+    #expect(grid.cells.count == 32 * 11)
+    #expect(grid.cells.filter { $0.color == theme.lit }.count == 32 * 10)
+    #expect(grid.cells.filter { $0.color == theme.peak }.count == 32)
+    #expect(grid.cells.allSatisfy { (0...1).contains($0.u0) && $0.u0 < $0.u1 && $0.v0 < $0.v1 })
+}
+
+@Test func switchedOffSegmentsFadeOverTheAfterglowThenDisappear() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    grid.update(frame(level: 1, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    #expect(grid.cells.count == 32 * 20)
+    #expect(grid.cells.allSatisfy { $0.color.a < 1 && $0.color.a > 0.5 })
+    for _ in 0..<60 {
+        grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    }
+    #expect(grid.cells.isEmpty)
+}
+
+@Test func theUnlitGridShowsOnlyWithTheBackground() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    #expect(grid.cells.isEmpty)
+    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: true, dt: 1.0 / 60)
+    #expect(grid.cells.count == 32 * 20 && grid.cells.allSatisfy { $0.color == theme.ghost })
+}
+
+@Test func effectCellsTakeTheAccentColorsOverTheAudio() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    let scan = ActiveEffect(kind: .scan, progress: 0.4, reversed: false, seed: 1)
+    grid.update(frame(level: 1, peak: 0), effect: scan, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    let accents = Set(theme.accents)
+    #expect(grid.cells.contains { accents.contains($0.color) })
+    #expect(grid.cells.contains { $0.color == theme.lit })
+}
+
+@Test func sceneTurnsViewportsAndRepeatsItselfOnceSettled() {
+    var config = DeckConfig.default
+    config.orientation = .right
+    var scene = DeckScene()
+    let update = { (scene: inout DeckScene) in
+        scene.update(layout: config.layout, orientation: config.orientation, theme: config.displayTheme, showGhost: false,
+                     frame: frame(level: 0, peak: 0), effect: nil, dt: 1.0 / 60)
+    }
+    update(&scene)
+    #expect(scene.items.count == 2)
+    #expect(scene.items.map(\.viewport) == config.layout.map { Orientation.right.apply(to: $0.rect) })
+    guard case .labels(let labels) = scene.items[1].content else { Issue.record("labels missing"); return }
+    #expect(labels == FrequencyLabels.labels(for: .headUnit))
+    // Silence with nothing fading gives the same items, which is how renderers know to skip a frame.
+    let before = scene.items
+    update(&scene)
+    #expect(scene.items == before)
+}
+
+/// NeonCore is shared by the Mac and Windows apps, so it may only import what Swift provides on both.
+@Test func neonCoreImportsOnlyPortableModules() throws {
+    let portable: Set<String> = ["Foundation", "Synchronization"]
+    let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/NeonCore")
+    let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+    #expect(!files.isEmpty)
+    for file in files {
+        for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") where line.hasPrefix("import ") {
+            let module = String(line.dropFirst("import ".count)).trimmingCharacters(in: .whitespaces)
+            #expect(portable.contains(module), "\(file.lastPathComponent) imports \(module)")
+        }
+    }
+}

@@ -17,15 +17,20 @@ let package = Package(
     name: "NeonDeck",
     platforms: [.macOS(.v15)],
     targets: [
-        // Pure domain code. Imports only Foundation and Accelerate.
+        // Shared by every platform: settings, themes, analysis, effects, and what each frame shows (DeckScene).
+        // Imports only Foundation. A test enforces it, because the Windows app builds this module too.
         .target(name: "NeonCore"),
+
+        // macOS only. Each has a Windows counterpart to write: NeonAudioWindows (WASAPI process loopback)
+        // and NeonRenderD3D (Direct3D, drawing DeckScene's items the same way).
         // Core Audio process taps. CoreAudio types stay inside this module.
-        .target(name: "NeonAudio", dependencies: ["NeonCore"]),
-        .executableTarget(name: "NeonProbe", dependencies: ["NeonAudio", "NeonCore"]),
-        // Metal drawing. One renderer per DisplayElement case.
-        .target(name: "NeonRender", dependencies: ["NeonCore"]),
-        // The app: window, menu bar item, and settings persistence.
-        .executableTarget(name: "NeonDeck", dependencies: ["NeonCore", "NeonAudio", "NeonRender"]),
+        .target(name: "NeonAudioMac", dependencies: ["NeonCore"]),
+        // Metal drawing of DeckScene's items. Decides nothing about what is shown.
+        .target(name: "NeonRenderMetal", dependencies: ["NeonCore"]),
+        // The Mac app: window, menu bar item, and settings storage.
+        .executableTarget(name: "NeonDeck", dependencies: ["NeonCore", "NeonAudioMac", "NeonRenderMetal"]),
+        .executableTarget(name: "NeonProbe", dependencies: ["NeonAudioMac", "NeonCore"]),
+
         .executableTarget(
             name: "NeonCoreTests", dependencies: ["NeonCore"], path: "Tests/NeonCoreTests",
             swiftSettings: testingSwift, linkerSettings: testingLink),

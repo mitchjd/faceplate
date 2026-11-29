@@ -1,4 +1,3 @@
-import Accelerate
 import Foundation
 
 /// Turns the latest window of mono samples into bar and peak levels.
@@ -8,24 +7,32 @@ public struct SpectrumAnalyzer {
 
     public let style: SpectrumStyle
     public let sampleRate: Double
-    private let fft: vDSP.FFT<DSPSplitComplex>
+    private let fft: FFT
     private let window: [Float]
     /// For each band, the FFT bin range it covers.
     private let bandBins: [ClosedRange<Int>]
     private var levels: [Float]
     private var peaks: [Float]
     private var peakTimers: [Double]
+    private var input: [Float]
+    private var magnitudes: [Float]
+    private var re: [Float]
+    private var im: [Float]
 
     public init(style: SpectrumStyle, sampleRate: Double) {
         self.style = style
         self.sampleRate = sampleRate
         let n = Self.fftSize
-        fft = vDSP.FFT(log2n: vDSP_Length(log2(Double(n))), radix: .radix2, ofType: DSPSplitComplex.self)!
-        window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: n, isHalfWindow: false)
+        fft = FFT(size: n)
+        window = (0..<n).map { 0.5 * (1 - Float(cos(2 * Double.pi * Double($0) / Double(n)))) }
         bandBins = Self.bandBins(style: style, sampleRate: sampleRate, fftSize: n)
         levels = Array(repeating: 0, count: style.bands)
         peaks = Array(repeating: 0, count: style.bands)
         peakTimers = Array(repeating: 0, count: style.bands)
+        input = Array(repeating: 0, count: n)
+        magnitudes = Array(repeating: 0, count: n / 2)
+        re = Array(repeating: 0, count: n)
+        im = Array(repeating: 0, count: n)
     }
 
     /// Log-spaced bands between minHz and maxHz. Every band gets at least one bin.
@@ -46,34 +53,24 @@ public struct SpectrumAnalyzer {
     /// `samples` holds the most recent `fftSize` mono samples. Fewer are zero-padded at the front.
     public mutating func process(_ samples: [Float], dt: Double) -> SpectrumFrame {
         let n = Self.fftSize
-        var input = [Float](repeating: 0, count: n)
         let take = min(n, samples.count)
-        input.replaceSubrange((n - take)..<n, with: samples.suffix(take))
+        let pad = n - take
+        var silent = true
+        for i in 0..<n {
+            let x = i < pad ? 0 : samples[samples.count - take + i - pad]
+            if x != 0 { silent = false }
+            input[i] = x * window[i]
+        }
 
         // Digital silence needs no FFT. The bars still fall at their normal rate.
-        if vDSP.maximumMagnitude(input) == 0 {
+        if silent {
             for b in 0..<style.bands { step(band: b, target: 0, dt: dt) }
             return SpectrumFrame(levels: levels, peaks: peaks)
         }
-        vDSP.multiply(input, window, result: &input)
-
-        let half = n / 2
-        var real = [Float](repeating: 0, count: half)
-        var imag = [Float](repeating: 0, count: half)
-        var magnitudes = [Float](repeating: 0, count: half)
-        real.withUnsafeMutableBufferPointer { re in
-            imag.withUnsafeMutableBufferPointer { im in
-                var split = DSPSplitComplex(realp: re.baseAddress!, imagp: im.baseAddress!)
-                input.withUnsafeBytes { raw in
-                    vDSP.convert(interleavedComplexVector: Array(raw.bindMemory(to: DSPComplex.self)), toSplitComplexVector: &split)
-                }
-                fft.forward(input: split, output: &split)
-                vDSP.absolute(split, result: &magnitudes)
-            }
-        }
-        // vDSP's real FFT returns twice the textbook value, and a Hann window halves a sine's amplitude.
-        // Dividing by n / 2 makes a full-scale sine read 1.0 in its bin.
-        let scale = 1 / Float(n / 2)
+        fft.magnitudes(of: input, into: &magnitudes, re: &re, im: &im)
+        // A Hann window halves a sine's amplitude and the FFT scales it by n / 2,
+        // so 4 / n makes a full-scale sine read 1.0 in its bin.
+        let scale = 4 / Float(n)
 
         for b in 0..<style.bands {
             let peakMag = magnitudes[bandBins[b]].max()! * scale

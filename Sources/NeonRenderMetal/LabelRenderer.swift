@@ -2,8 +2,8 @@ import AppKit
 import Metal
 import NeonCore
 
-/// Draws `DisplayElement.frequencyLabels`: text under the spectrum's bands, drawn into the scene so it
-/// glows with the bars. The text is rasterised once into a mask texture and redrawn only when its size
+/// Draws `DrawItem.Content.labels`: text under the spectrum's bands, drawn into the scene so it
+/// glows with the bars. NeonCore decides the text and positions. The text is rasterised once into a mask texture and redrawn only when its size
 /// or labels change.
 @MainActor
 final class LabelRenderer {
@@ -32,11 +32,10 @@ final class LabelRenderer {
 
     /// `viewportPixels` is the element's on-screen size. In vertical orientations the text is laid out
     /// in the deck's own unrotated space and turned with the deck.
-    func encode(style: SpectrumStyle, theme: Theme, orientation: Orientation, viewportPixels: CGSize,
+    func encode(_ labels: [FrequencyLabel], theme: Theme, orientation: Orientation, viewportPixels: CGSize,
                 into encoder: MTLRenderCommandEncoder) {
         let deckSize = orientation.isVertical
             ? CGSize(width: viewportPixels.height, height: viewportPixels.width) : viewportPixels
-        let labels = FrequencyLabels.labels(for: style)
         let key = Key(width: Int(deckSize.width), height: Int(deckSize.height),
                       texts: labels.map(\.text), positions: labels.map(\.u))
         guard key.width > 0, key.height > 0 else { return }
@@ -54,7 +53,7 @@ final class LabelRenderer {
 
     /// Draws white text into an 8-bit mask. Positions follow the spectrum floor's front edge, which spans
     /// the middle 90% of the deck's width.
-    private func rasterise(_ labels: [(text: String, u: Double)], key: Key) -> MTLTexture {
+    private func rasterise(_ labels: [FrequencyLabel], key: Key) -> MTLTexture {
         let w = key.width, h = key.height
         var pixels = [UInt8](repeating: 0, count: w * h)
         pixels.withUnsafeMutableBytes { raw in

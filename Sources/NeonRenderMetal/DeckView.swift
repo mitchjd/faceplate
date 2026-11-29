@@ -2,8 +2,8 @@ import AppKit
 import MetalKit
 import NeonCore
 
-/// One deck's display. It lays out `[PlacedElement]` and asks each element's renderer to draw.
-/// It only reads data: `spectrum` is pulled once per frame and nothing is written back.
+/// One deck's display on the Mac. Each frame it asks NeonCore's `DeckScene` what to show, then draws those items
+/// with Metal. It only reads data: `spectrum` is pulled once per frame and nothing is written back.
 @MainActor
 public final class DeckView: MTKView, MTKViewDelegate {
     public var layout: [PlacedElement] { didSet { if layout != oldValue { needsRedraw = true } } }
@@ -21,8 +21,9 @@ public final class DeckView: MTKView, MTKViewDelegate {
     private let labelRenderer: LabelRenderer
     private let inFlight = DispatchSemaphore(value: 3)
     private var lastTime: CFTimeInterval?
-    /// What the screen currently shows. When the next frame matches it, nothing is drawn or presented.
-    private var shown: (frame: SpectrumFrame, effect: ActiveEffect?)?
+    private var scene = DeckScene()
+    /// What the screen currently shows. When the next frame's items match, nothing is drawn or presented.
+    private var shown: [DrawItem]?
     private var needsRedraw = true
 
     public init(layout: [PlacedElement], theme: Theme, spectrum: @escaping (Double) -> SpectrumFrame) throws {
@@ -53,12 +54,6 @@ public final class DeckView: MTKView, MTKViewDelegate {
     public override var mouseDownCanMoveWindow: Bool { true }
     public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// Labels line up with the first spectrum's bands.
-    private var spectrumStyle: SpectrumStyle {
-        for placed in layout { if case .spectrum(let style) = placed.element { return style } }
-        return .headUnit
-    }
-
     /// PostProcess paints the panel, so a change only needs a fresh frame.
     private func applyBackground() { needsRedraw = true }
 
@@ -68,12 +63,10 @@ public final class DeckView: MTKView, MTKViewDelegate {
         let now = CACurrentMediaTime()
         let dt = lastTime.map { min(0.1, now - $0) } ?? 1.0 / 60
         lastTime = now
-        let frame = spectrum(dt)
-        let effect = self.effect(dt)
-        // Silence with settled bars, no effect, and nothing fading draws the same picture again, so skip it.
-        if !needsRedraw, !spectrumRenderer.isFading, let shown, shown.frame == frame, shown.effect == nil, effect == nil {
-            return
-        }
+        scene.update(layout: layout, orientation: orientation, theme: theme, showGhost: showBackground,
+                     frame: spectrum(dt), effect: effect(dt), dt: dt)
+        // Settled bars in silence draw the same picture again, so skip it.
+        if !needsRedraw, scene.items == shown { return }
 
         inFlight.wait()
         let size = drawableSize
@@ -87,17 +80,16 @@ public final class DeckView: MTKView, MTKViewDelegate {
             inFlight.signal()
             return
         }
-        for placed in layout {
-            // UnitRect has its origin at the bottom left. Metal viewports start at the top left.
-            let r = orientation.apply(to: placed.rect)
+        for item in scene.items {
+            // Viewports have their origin at the bottom left. Metal's start at the top left.
+            let r = item.viewport
             encoder.setViewport(MTLViewport(originX: r.x * size.width, originY: (1 - r.y - r.height) * size.height,
                                             width: r.width * size.width, height: r.height * size.height, znear: 0, zfar: 1))
-            switch placed.element {
-            case .spectrum(let style):
-                spectrumRenderer.encode(frame, effect: effect, style: style, theme: theme, showGhost: showBackground,
-                                        orientation: orientation, dt: dt, into: encoder)
-            case .frequencyLabels:
-                labelRenderer.encode(style: spectrumStyle, theme: theme, orientation: orientation,
+            switch item.content {
+            case .cells(let cells, let tilt):
+                spectrumRenderer.encode(cells, tilt: tilt, theme: theme, orientation: orientation, into: encoder)
+            case .labels(let labels):
+                labelRenderer.encode(labels, theme: theme, orientation: orientation,
                                      viewportPixels: CGSize(width: r.width * size.width, height: r.height * size.height),
                                      into: encoder)
             }
@@ -109,7 +101,7 @@ public final class DeckView: MTKView, MTKViewDelegate {
         cmd.addCompletedHandler { _ in semaphore.signal() }
         cmd.present(drawable)
         cmd.commit()
-        shown = (frame, effect)
+        shown = scene.items
         needsRedraw = false
     }
 }
