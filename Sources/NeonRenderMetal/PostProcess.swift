@@ -15,6 +15,7 @@ final class PostProcess {
         var scanlines: Float
         var glass: Float
         var scanlinePeriod: Float
+        var edgeFade: Float
     }
 
     static let scenePixelFormat = MTLPixelFormat.rgba16Float
@@ -71,7 +72,7 @@ final class PostProcess {
         let bg = theme.background
         var uniforms = Uniforms(background: [bg.r, bg.g, bg.b, bg.a], showBackground: showBackground ? 1 : 0,
                                 bloom: look.bloom, scanlines: look.scanlines, glass: look.glass,
-                                scanlinePeriod: 3 * pointScale)
+                                scanlinePeriod: 3 * pointScale, edgeFade: max(1, look.bloomRadius * pointScale))
         encoder.setRenderPipelineState(composite)
         encoder.setFragmentTexture(targets.scene, index: 0)
         encoder.setFragmentTexture(targets.bloom, index: 1)
@@ -93,7 +94,7 @@ final class PostProcess {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Uniforms { float4 background; int showBackground; float bloom; float scanlines; float glass; float scanlinePeriod; };
+    struct Uniforms { float4 background; int showBackground; float bloom; float scanlines; float glass; float scanlinePeriod; float edgeFade; };
     struct VOut { float4 pos [[position]]; float2 uv; };
 
     // One triangle that covers the screen.
@@ -108,7 +109,11 @@ final class PostProcess {
     fragment float4 compositeFragment(VOut in [[stage_in]], texture2d<float> scene [[texture(0)]],
                                       texture2d<float> bloom [[texture(1)]], sampler s [[sampler(0)]],
                                       constant Uniforms &u [[buffer(0)]]) {
-        float4 lit = scene.sample(s, in.uv) + bloom.sample(s, in.uv) * u.bloom;
+        // The bloom fades out toward the window's edges, so a wide glow trails off instead of being cut in a line.
+        float2 size = float2(scene.get_width(), scene.get_height());
+        float2 inside = min(in.pos.xy, size - in.pos.xy);
+        float edge = smoothstep(0.0, u.edgeFade, min(inside.x, inside.y));
+        float4 lit = scene.sample(s, in.uv) + bloom.sample(s, in.uv) * u.bloom * edge;
 
         // Values past 1 come from overlapping glow. Push them toward white instead of clipping the hue.
         float hot = max(max(lit.r, lit.g), lit.b);
