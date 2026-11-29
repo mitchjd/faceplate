@@ -1,0 +1,228 @@
+import Foundation
+import Testing
+@testable import NeonCore
+
+let rate = 48_000.0
+let dt = 1.0 / 60
+
+func sine(_ hz: Double, amplitude: Float = 1) -> [Float] {
+    (0..<SpectrumAnalyzer.fftSize).map { amplitude * Float(sin(2 * .pi * hz * Double($0) / rate)) }
+}
+
+func run(_ a: inout SpectrumAnalyzer, _ samples: [Float], seconds: Double) -> SpectrumFrame {
+    var frame = SpectrumFrame.silent(bands: a.style.bands)
+    for _ in 0..<Int(seconds / dt) { frame = a.process(samples, dt: dt) }
+    return frame
+}
+
+func band(containing hz: Double, _ style: SpectrumStyle) -> Int {
+    let binHz = rate / Double(SpectrumAnalyzer.fftSize)
+    let bins = SpectrumAnalyzer.bandBins(style: style, sampleRate: rate, fftSize: SpectrumAnalyzer.fftSize)
+    return bins.firstIndex { $0.contains(Int((hz / binHz).rounded())) }!
+}
+
+@Test func fullScaleSineFillsItsBandAndLeavesDistantBandsLow() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let frame = run(&a, sine(1000), seconds: 0.5)
+    let hit = band(containing: 1000, .headUnit)
+    #expect(frame.levels[hit] > 0.95)
+    #expect(frame.levels[0] < 0.2)
+    #expect(frame.levels[SpectrumStyle.headUnit.bands - 1] < 0.2)
+}
+
+@Test func quieterSineDrawsAShorterBar() {
+    var loud = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    var quiet = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let hit = band(containing: 1000, .headUnit)
+    let l = run(&loud, sine(1000), seconds: 0.5).levels[hit]
+    let q = run(&quiet, sine(1000, amplitude: 0.01), seconds: 0.5).levels[hit]  // -40 dB, so about 1/3 of a bar
+    #expect(abs(q - 1.0 / 3) < 0.08)
+    #expect(q < l)
+}
+
+@Test func silenceEmptiesTheBarsWithinTheDecayTime() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    _ = run(&a, sine(1000), seconds: 0.5)
+    let silence = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
+    let frame = run(&a, silence, seconds: 1 / SpectrumStyle.headUnit.decayPerSecond + 0.05)
+    #expect(frame.levels.allSatisfy { $0 == 0 })
+}
+
+@Test func peakCapHoldsThenFalls() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let hit = band(containing: 1000, .headUnit)
+    let top = run(&a, sine(1000), seconds: 0.5).peaks[hit]
+    let silence = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
+    let held = run(&a, silence, seconds: SpectrumStyle.headUnit.peakHold - 0.1)
+    #expect(held.peaks[hit] == top)
+    #expect(held.levels[hit] < top)
+    let fallen = run(&a, silence, seconds: 0.5)
+    #expect(fallen.peaks[hit] < top)
+}
+
+@Test func settingsRoundTrip() throws {
+    var s = Settings.default
+    s.decks[0].source = .app(BundleID("com.spotify.client"))
+    s.decks[0].theme = Theme.presets[1]
+    s.decks[0].frame = WindowFrame(x: 10, y: 20, width: 600, height: 200)
+    #expect(try Settings.parse(s.encoded()) == s)
+}
+
+@Test func settingsRejectUnknownVersionAndEmptyDecks() throws {
+    var s = Settings.default
+    s.version = 99
+    #expect(throws: Settings.ParseError.unsupportedVersion(99)) { try Settings.parse(s.encoded()) }
+    s = Settings.default
+    s.decks = []
+    #expect(throws: Settings.ParseError.noDecks) { try Settings.parse(s.encoded()) }
+}
+
+// MARK: Effects
+
+func runScheduler(_ s: inout EffectScheduler, seconds: Double) -> [ActiveEffect] {
+    var started: [ActiveEffect] = []
+    var wasActive = false
+    for _ in 0..<Int(seconds / dt) {
+        let e = s.step(dt: dt)
+        if let e, !wasActive { started.append(e) }
+        wasActive = e != nil
+    }
+    return started
+}
+
+@Test func disabledOrEmptyEffectsNeverPlay() {
+    var off = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .often, kinds: [.wave]), seed: 1)
+    #expect(runScheduler(&off, seconds: 300).isEmpty)
+    var none = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .often, kinds: []), seed: 1)
+    #expect(runScheduler(&none, seconds: 300).isEmpty)
+}
+
+@Test func effectsArriveAtTheChosenFrequencyAndOnlyChosenKinds() {
+    var s = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .often, kinds: [.wave, .scan]), seed: 7)
+    let started = runScheduler(&s, seconds: 600)
+    // "Often" averages one per 15 s of waiting, plus each effect's own running time.
+    #expect((20...60).contains(started.count))
+    #expect(started.allSatisfy { [.wave, .scan].contains($0.kind) })
+}
+
+@Test func anEffectEndsAfterItsDuration() {
+    var s = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: []), seed: 3)
+    s.start(.scan)
+    #expect(s.step(dt: dt) != nil)
+    _ = runScheduler(&s, seconds: EffectKind.scan.duration)
+    #expect(s.step(dt: dt) == nil)
+}
+
+func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
+    (0..<bands).filter { b in (0..<rows).contains { r in EffectPattern.accent(e, band: b, row: r, bands: bands, rows: rows) > 0 } }
+}
+
+@Test func waveAndScanTravelLeftToRightOrReversed() {
+    for kind in [EffectKind.wave, .scan] {
+        let early = litColumns(ActiveEffect(kind: kind, progress: 0.25, reversed: false, seed: 1))
+        let late = litColumns(ActiveEffect(kind: kind, progress: 0.6, reversed: false, seed: 1))
+        #expect(!early.isEmpty && !late.isEmpty)
+        #expect(early.max()! < late.max()!)
+        let reversed = litColumns(ActiveEffect(kind: kind, progress: 0.25, reversed: true, seed: 1))
+        #expect(reversed.min()! > early.min()!)
+    }
+}
+
+@Test func everyEffectKindLightsCellsMidway() {
+    for kind in EffectKind.allCases {
+        #expect(!litColumns(ActiveEffect(kind: kind, progress: 0.5, reversed: false, seed: 42)).isEmpty, "\(kind)")
+    }
+}
+
+// MARK: Orientation
+
+@Test func orientationMovesTheFloorToTheMatchingEdge() {
+    let floor = UnitRect(x: 0, y: 0, width: 1, height: 0.25)
+    #expect(Orientation.up.apply(to: floor) == floor)
+    #expect(Orientation.right.apply(to: floor) == UnitRect(x: 0, y: 0, width: 0.25, height: 1))     // bars grow right
+    #expect(Orientation.down.apply(to: floor) == UnitRect(x: 0, y: 0.75, width: 1, height: 0.25))   // bars grow down
+    #expect(Orientation.left.apply(to: floor) == UnitRect(x: 0.75, y: 0, width: 0.25, height: 1))   // bars grow left
+    #expect(Orientation.right.apply(to: .full) == .full)
+}
+
+// MARK: Saved settings
+
+@Test func decksSavedBeforeNewFieldsKeepTheirValues() throws {
+    let old = """
+    {"version":1,"decks":[{"source":{"system":{}},"opacity":0.7,"alwaysOnTop":false,"clickThrough":false,
+     "frame":{"x":10,"y":20,"width":600,"height":200},
+     "layout":[{"element":{"spectrum":{"_0":{"bands":32,"rows":20,"tilt":0.45,"minHz":40,"maxHz":16000,"floorDB":-60,
+       "attackTime":0.02,"decayPerSecond":1.6,"peakHold":0.6,"peakFallPerSecond":0.8}}},"rect":{"x":0,"y":0,"width":1,"height":1}}],
+     "theme":{"name":"Amber VFD","lit":{"r":1,"g":0.62,"b":0.1,"a":1},"peak":{"r":1,"g":0.9,"b":0.6,"a":1},
+       "ghost":{"r":1,"g":0.62,"b":0.1,"a":0.07},"background":{"r":0.03,"g":0.02,"b":0.01,"a":1},"glow":0.5}}]}
+    """
+    let deck = try Settings.parse(Data(old.utf8)).decks[0]
+    #expect(deck.opacity == 0.7)
+    #expect(deck.alwaysOnTop == false)
+    #expect(deck.frame == WindowFrame(x: 10, y: 20, width: 600, height: 200))
+    #expect(deck.theme.accents == Theme.presets[1].accents)
+    #expect(deck.orientation == .up)
+    #expect(deck.showBackground == false)
+    #expect(deck.effects == .default)
+    #expect(deck.theme.look == .vfd)
+    #expect(deck.spectrumStyle.gapX == SpectrumStyle.headUnit.gapX)
+}
+
+@Test func sizePresetsGrowAndTurnWithOrientation() {
+    let widths = DeckSize.allCases.map { $0.dimensions(for: .up).width }
+    #expect(widths == widths.sorted())
+    #expect(DeckSize.medium.dimensions(for: .up) == (600, 200))
+    #expect(DeckSize.medium.dimensions(for: .left) == (200, 600))
+}
+
+@Test func waveColumnsRiseAndFallAsTheWavePasses() {
+    // A wave that only slides past would lift a column once. A travelling wave makes it bob several times.
+    let band = 16, bands = 32, rows = 20
+    let heights = stride(from: 0.0, through: 1.0, by: 0.005).map { p in
+        let e = ActiveEffect(kind: .wave, progress: p, reversed: false, seed: 1)
+        return (0..<rows).last { EffectPattern.accent(e, band: band, row: $0, bands: bands, rows: rows) > 0 }.map { $0 + 1 } ?? 0
+    }
+    var crests = 0
+    var rising = false
+    for (a, b) in zip(heights, heights.dropFirst()) where a != b {
+        if b < a && rising { crests += 1 }
+        rising = b > a
+    }
+    #expect(crests >= 3, "column heights over time: \(heights)")
+}
+
+// MARK: Look adjustment and labels
+
+@Test func lookAdjustmentScalesTheThemeAndNoneChangesNothing() {
+    let theme = Theme.presets[0]
+    #expect(theme.adjusted(.none) == theme)
+    let off = theme.adjusted(LookAdjustment(glow: 0, afterglow: 0, scanlines: 0))
+    #expect(off.look.bloom == 0 && off.glow == 0 && off.look.afterglow == 0 && off.look.scanlines == 0)
+    let double = theme.adjusted(LookAdjustment(glow: 2, afterglow: 1, scanlines: 1))
+    #expect(double.look.bloom == theme.look.bloom * 2)
+    #expect(double.look.afterglow == theme.look.afterglow)
+}
+
+@Test func frequencyLabelsAreOrderedSpacedAndUnderTheirBands() {
+    let labels = FrequencyLabels.labels(for: .headUnit)
+    #expect(labels.map(\.text) == ["60", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"])
+    #expect(zip(labels, labels.dropFirst()).allSatisfy { $1.u - $0.u >= 0.08 })
+    #expect(labels.allSatisfy { (0...1).contains($0.u) })
+    // A narrower range drops labels outside it.
+    var narrow = SpectrumStyle.headUnit
+    (narrow.minHz, narrow.maxHz) = (100, 5000)
+    #expect(FrequencyLabels.labels(for: narrow).map(\.text) == ["125", "250", "500", "1K", "2K", "4K"])
+}
+
+@Test func labelToggleSplitsAndRestoresTheLayout() {
+    var deck = DeckConfig.default
+    #expect(deck.showsFrequencyLabels)
+    var style = SpectrumStyle.headUnit
+    style.bands = 24
+    deck.layout[0].element = .spectrum(style)
+    deck.showsFrequencyLabels = false
+    #expect(deck.layout == [PlacedElement(element: .spectrum(style), rect: .full)])
+    deck.showsFrequencyLabels = true
+    #expect(deck.spectrumStyle == style)
+    #expect(deck.layout.count == 2)
+}
