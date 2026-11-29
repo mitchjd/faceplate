@@ -1,0 +1,115 @@
+# NeonDeck
+
+**The glowing spectrum display from a 2000s car stereo, floating on your Mac.**
+
+Remember the head units with the neon-blue graphic equalizer that danced to every song? NeonDeck puts that display on your desktop. It listens to whatever your Mac is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor.
+
+![NeonDeck showing a neon cyan spectrum with red peak caps and frequency labels](docs/neondeck.png)
+
+## Features
+
+- **Listens to any app, or all of them.** Show all system audio, or pick a single app from the menu bar. If you choose Spotify, the bars follow only Spotify, even while a YouTube video plays.
+- **The head-unit look.** Segmented bars with a neon glow that bleeds into neighboring segments, a short afterglow when they switch off, red peak caps that hold and then fall, and faint scanlines.
+- **Floats over everything.** It stays on top of your other windows, on every desktop and over full-screen apps. Drag it anywhere. Turn on click-through and you can work underneath it.
+- **Transparent by default.** Only the bars float over your desktop. Switch on the background for the dark glass panel with the unlit grid behind the bars.
+- **Fits on the side of your screen.** Rotate the bars to grow up, down, left or right, then park a tall column at the edge of your display.
+
+  <img src="docs/neondeck-vertical.png" alt="NeonDeck turned sideways as a tall column" width="120">
+
+- **Random light shows.** Every so often a wave, a scanner sweep, a sparkle or a ripple passes through in accent colors, like the demo animations on old stereos. Choose how often they play and which styles you like, or turn them off.
+- **Themes.** Head Unit cyan, Amber VFD, Green VFD and Magenta. Each theme sets its own colors and glow.
+- **Tune the glow.** Sliders adjust the glow, afterglow and scanlines to taste, and Reset to Theme Default puts them back.
+- **Frequency labels.** An optional strip under the bars marks 60 Hz up to 16K, the way the real units did.
+- **Light on your battery.** When nothing is playing, NeonDeck stops redrawing. A 30 fps Battery Saver mode is in the menu.
+
+## Requirements
+
+- macOS 15 (Sequoia) or later
+- A Mac with Metal graphics. Every Mac that runs macOS 15 has it.
+
+## Install
+
+NeonDeck doesn't have a download yet, so for now you build it yourself. It takes a couple of minutes.
+
+1. Install Apple's command line developer tools, if you don't have them:
+
+   ```sh
+   xcode-select --install
+   ```
+
+2. Get the code and build the app:
+
+   ```sh
+   git clone <this repository> neondeck
+   cd neondeck
+   scripts/bundle.sh --open
+   ```
+
+   This builds `build/NeonDeck.app` and opens it. Drag it into your Applications folder if you'd like to keep it.
+
+3. **Allow audio access.** The first time NeonDeck opens, macOS asks whether it may record system audio. Click **Allow**. NeonDeck needs this permission to see what's playing. It doesn't record or save any audio.
+
+## Using NeonDeck
+
+NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock icon. Click the icon to change everything:
+
+| Menu item | What it does |
+| --- | --- |
+| **Listen To** | All system audio, or one app. Apps playing right now show a ♪. |
+| **Theme** | Switch between the built-in themes. |
+| **Orientation** | Make the bars grow up, right, down or left. |
+| **Size** | Small, Medium or Large. You can also drag the window's edges to any size. |
+| **Look** | Sliders for glow, afterglow and scanlines. |
+| **Effects** | Turn random effects on or off, choose how often they play and which styles, or play one now. |
+| **Frame Rate** | 60 fps for the smoothest motion, or 30 fps to save battery. |
+| **Show Background** | Show the dark glass panel, or float the bars on their own. |
+| **Frequency Labels** | Show or hide the frequency strip. |
+| **Always on Top** | Keep the deck above other windows. |
+| **Click Through** | Let clicks pass through to the windows underneath. Turn it off here when you want to move the deck again. |
+
+Checkboxes stay open when you click them, so you can change several things at once.
+
+**Tips**
+
+- Drag the deck from anywhere on its bars to move it.
+- NeonDeck remembers its position, size and settings between launches.
+- If the app you picked closes, NeonDeck shows all system audio until you open that app again, then switches back to it by itself.
+
+## Privacy
+
+NeonDeck analyzes audio on your Mac as it plays, turning it into bar heights. It doesn't record, save or send audio anywhere, and it doesn't connect to the internet.
+
+## Known limitations
+
+- **Safari and some other apps can't be picked on their own yet.** Safari, Raycast and other apps built on Apple's WebKit play sound through a shared system process, so NeonDeck can't tell them apart. Choose **All System Audio** to see them. Chrome, Spotify, Music and most other apps work fine.
+- **Rebuilding asks for permission again.** If you build NeonDeck from source more than once, macOS treats each build as a new app and asks for audio access again.
+
+## What's next
+
+- **Import your own themes, effects and display styles.** Themes, styles and the look are already stored as plain data, ready for sharing.
+- **A clock and the current track title**, shown head-unit style next to the bars.
+- **A proper settings window**, as more options arrive.
+- **A downloadable app**, so you don't have to build it yourself.
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome. NeonDeck is a Swift package with four parts:
+
+- **NeonCore** has the settings, themes and audio analysis.
+- **NeonAudio** captures the audio.
+- **NeonRender** draws the display.
+- **NeonDeck** is the app itself.
+
+Run the tests with:
+
+```sh
+swift run NeonCoreTests
+```
+
+The command line tools run tests this way instead of `swift test`, because `swift test` doesn't run them there.
+
+For debugging audio capture, `swift run NeonProbe list` shows which apps are making sound, and `swift run NeonProbe system` draws the bars as text in your terminal.
+
+## License
+
+No license has been chosen yet.
