@@ -244,20 +244,26 @@ extension Theme {
     }
 }
 
+public struct FrequencyLabel: Hashable, Sendable {
+    public var text: String
+    /// Position across the floor: 0 at the first band, 1 at the last.
+    public var u: Double
+}
+
 /// Where frequency labels sit along the front edge of the spectrum floor.
 public enum FrequencyLabels {
     public static let candidates: [Double] = [60, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 
     /// Each label's text and position, with u from 0 at the first band to 1 at the last. Labels sit at the
     /// centre of the band that holds their frequency. One closer than `minSpacing` to the previous label is dropped.
-    public static func labels(for style: SpectrumStyle, minSpacing: Double = 0.08) -> [(text: String, u: Double)] {
+    public static func labels(for style: SpectrumStyle, minSpacing: Double = 0.08) -> [FrequencyLabel] {
         let span = log(style.maxHz / style.minHz)
-        var out: [(text: String, u: Double)] = []
+        var out: [FrequencyLabel] = []
         for f in candidates where f >= style.minHz && f <= style.maxHz {
             let band = min(style.bands - 1, Int(Double(style.bands) * log(f / style.minHz) / span))
             let u = (Double(band) + 0.5) / Double(style.bands)
             if let last = out.last, u - last.u < minSpacing { continue }
-            out.append((f >= 1000 ? "\(Int(f / 1000))K" : "\(Int(f))", u))
+            out.append(FrequencyLabel(text: f >= 1000 ? "\(Int(f / 1000))K" : "\(Int(f))", u: u))
         }
         return out
     }

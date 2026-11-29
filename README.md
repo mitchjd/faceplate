@@ -99,12 +99,14 @@ NeonDeck analyzes audio on your Mac as it plays, turning it into bar heights. It
 
 ## Contributing
 
-Ideas, bug reports and pull requests are welcome. NeonDeck is a Swift package with four parts:
+Ideas, bug reports and pull requests are welcome. NeonDeck is a Swift package built so a Windows version can share most of it:
 
-- **NeonCore** has the settings, themes and audio analysis.
-- **NeonAudio** captures the audio.
-- **NeonRender** draws the display.
-- **NeonDeck** is the app itself.
+- **NeonCore** holds everything both platforms share: settings, themes, audio analysis, effects, and what each frame of the display shows.
+- **NeonAudioMac** captures the audio.
+- **NeonRenderMetal** draws the display.
+- **NeonDeck** is the Mac app itself.
+
+New features go into NeonCore wherever they can, so they work on every platform. [CLAUDE.md](CLAUDE.md) explains the rules.
 
 Run the tests with:
 

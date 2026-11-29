@@ -1,9 +1,9 @@
 import Metal
 import NeonCore
 
-/// Draws `DisplayElement.spectrum` as lit segments into the scene texture. Each segment is one instanced
-/// quad, padded so its fragment shader can draw a rounded body, a hot centre, and a tight halo.
-/// `PostProcess` adds the wide bloom afterwards.
+/// Draws `DrawItem.Content.cells` into the scene texture. Each segment is one instanced quad, padded so its
+/// fragment shader can draw a rounded body, a hot centre, and a tight halo. `PostProcess` adds the wide bloom
+/// afterwards. Which segments light, and how brightly, is decided in NeonCore's `CellGrid`.
 @MainActor
 final class SpectrumRenderer {
     private struct Cell { var uv0: SIMD2<Float>; var uv1: SIMD2<Float>; var color: SIMD4<Float> }
@@ -15,12 +15,6 @@ final class SpectrumRenderer {
     private let pipeline: MTLRenderPipelineState
     private let buffers: [MTLBuffer]
     private var next = 0
-    /// Each segment's current color, with alpha as brightness. Switched-off segments fade by `look.afterglow`.
-    private var glowState: [SIMD4<Float>] = []
-    private var gridSize = (bands: 0, rows: 0)
-
-    /// True while any segment is still fading, so the view keeps drawing even when the audio is steady.
-    private(set) var isFading = false
 
     init(device: MTLDevice, pixelFormat: MTLPixelFormat) throws {
         let library = try device.makeLibrary(source: Self.shader, options: nil)
@@ -40,54 +34,17 @@ final class SpectrumRenderer {
         }
     }
 
-    /// `showGhost` draws the unlit cells. Without a background they would read as a grey smear over the desktop.
-    /// Cells an effect lights take its accent color, over whatever the audio drew there.
-    func encode(_ frame: SpectrumFrame, effect: ActiveEffect?, style: SpectrumStyle, theme: Theme, showGhost: Bool,
-                orientation: Orientation, dt: Double, into encoder: MTLRenderCommandEncoder) {
-        let bands = min(style.bands, frame.levels.count), rows = style.rows
-        if gridSize != (bands, rows) {
-            gridSize = (bands, rows)
-            glowState = Array(repeating: .zero, count: bands * rows)
-        }
+    func encode(_ litCells: [LitCell], tilt: Double, theme: Theme, orientation: Orientation, into encoder: MTLRenderCommandEncoder) {
         let buffer = buffers[next]
         next = (next + 1) % Self.inFlight
         let cells = buffer.contents().bindMemory(to: Cell.self, capacity: Self.maxCells)
-        let lit = theme.lit.simd, peak = theme.peak.simd, ghost = theme.ghost.simd
-        let accents = [theme.accents.first ?? theme.peak, theme.accents.last ?? theme.peak].map(\.simd)
-        let fade = theme.look.afterglow > 0 ? Float(exp(-dt / theme.look.afterglow)) : 0
-        let halfGapX = Float(style.gapX / 2), halfGapY = Float(style.gapY / 2)
-        var count = 0
-        var fading = false
-
-        for b in 0..<bands {
-            let litRows = Int((frame.levels[b] * Float(rows)).rounded())
-            let peakRow = frame.peaks[b] > 0.02 ? min(rows - 1, max(litRows, Int(frame.peaks[b] * Float(rows)))) : -1
-            let u0 = (Float(b) + halfGapX) / Float(bands), u1 = (Float(b) + 1 - halfGapX) / Float(bands)
-            for r in 0..<rows {
-                let accent = effect.map { EffectPattern.accent($0, band: b, row: r, bands: bands, rows: rows) } ?? 0
-                let target: SIMD4<Float> = accent > 0 ? accents[accent - 1] : r == peakRow ? peak : r < litRows ? lit : .zero
-
-                // A segment lights instantly and fades slowly, like a real backlit display.
-                let i = b * rows + r
-                var current = glowState[i]
-                if target.w > 0 {
-                    current = target
-                } else if current.w > 0 {
-                    current.w *= fade
-                    if current.w < 0.02 { current = .zero } else { fading = true }
-                }
-                glowState[i] = current
-
-                let color: SIMD4<Float> = showGhost && current.w < ghost.w ? ghost : current
-                guard color.w > 0, count < Self.maxCells else { continue }
-                let v0 = (Float(r) + halfGapY) / Float(rows), v1 = (Float(r) + 1 - halfGapY) / Float(rows)
-                cells[count] = Cell(uv0: [u0, v0], uv1: [u1, v1], color: color)
-                count += 1
-            }
+        let count = min(litCells.count, Self.maxCells)
+        for i in 0..<count {
+            let c = litCells[i]
+            cells[i] = Cell(uv0: [c.u0, c.v0], uv1: [c.u1, c.v1], color: c.color.simd)
         }
-        isFading = fading
 
-        var uniforms = Uniforms(tilt: Float(style.tilt), glow: theme.glow,
+        var uniforms = Uniforms(tilt: Float(tilt), glow: theme.glow,
                                 orientation: Int32(Orientation.allCases.firstIndex(of: orientation)!),
                                 corner: theme.look.cornerRadius, hotCore: theme.look.hotCore)
         encoder.setRenderPipelineState(pipeline)
