@@ -9,6 +9,36 @@ sharing NeonCore, so every feature is designed to be shared first.
 - `scripts/bundle.sh --open` builds, signs and opens `build/NeonDeck.app`. Each rebuild makes macOS ask for
   audio permission again.
 
+## Checking changes in the real app
+
+Tests cover NeonCore. For anything visible or performance-related, check the running app with `scripts/dev/`.
+Each script saves your settings, sets up a fixed test deck with generated music, and restores the settings after.
+
+- `scripts/dev/shot.sh <name> [theme] [background 0|1] [glow] [window|wide|alpha]` saves a screenshot to
+  `build/dev/`. Take one before a visual change and one after, then join them with
+  `swift scripts/dev/stitch.swift a.png b.png out.png`.
+- `swift scripts/dev/edges.swift build/dev/<alpha shot>.png` reports glow left at the window edges. All edges
+  should read about 1 or less.
+- `scripts/dev/bench.sh [30|60] [runs]` measures CPU. Reference on an M3 Pro: about 12–13% at 60 fps and about
+  5% at 30 fps with music, and about 1% idle.
+
+## Decisions
+
+- **Swift, not Rust.** A Rust and wgpu prototype (`../neondeck-rs`, findings in its README) drew the same look
+  but used about 17% CPU against Swift's 12% at 60 fps. Nearly all of the difference was wgpu's per-frame
+  overhead. Windows will be Swift sharing NeonCore, with Direct3D drawing.
+- **Settings window.** The menu bar keeps the basic options. Finer configuration goes in a settings window when
+  options outgrow the menu.
+
+## Known issues and next steps
+
+- While the audio permission prompt waits (first launch, and after every rebuild because the app is ad-hoc
+  signed), the deck shows an empty panel. Creating the tap blocks the main thread. Fix: create it off the main
+  thread.
+- Safari and other WebKit apps play audio through a shared WebKit process, so they can't be picked on their own.
+- The window can shift 1–3 pt between launches.
+- Roadmap: theme, effect and style import; a clock and track title; the settings window; a downloadable build.
+
 ## Architecture: shared core, thin platform layers
 
 | Module | Platform | Holds |
