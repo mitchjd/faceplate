@@ -164,7 +164,9 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
     #expect(deck.orientation == .up)
     #expect(deck.showBackground == false)
     #expect(deck.effects == .default)
-    #expect(deck.theme.look == .vfd)
+    // A built-in theme loads as this version defines it, not as the copy saved back then.
+    #expect(deck.theme == Theme.presets[1])
+    #expect(deck.deckHidden == false)
     #expect(deck.spectrumStyle.gapX == SpectrumStyle.headUnit.gapX)
 }
 
@@ -226,3 +228,66 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
     #expect(deck.spectrumStyle == style)
     #expect(deck.layout.count == 2)
 }
+
+// MARK: Per-theme looks, hiding, and the menu bar meter
+
+@Test func eachThemeKeepsItsOwnLookTweak() {
+    var deck = DeckConfig.default
+    deck.theme = Theme.presets[2]
+    deck.lookAdjustment.glow = 0.5
+    deck.theme = Theme.presets[0]
+    #expect(deck.lookAdjustment == .none)
+    #expect(deck.displayTheme == Theme.presets[0])
+    deck.theme = Theme.presets[2]
+    #expect(deck.lookAdjustment.glow == 0.5)
+    // Back at 100%, the theme has no tweak left over.
+    deck.lookAdjustment = .none
+    #expect(deck.lookAdjustments.isEmpty)
+}
+
+@Test func theOldSharedLookTweakMovesToTheSavedTheme() throws {
+    var deck = DeckConfig.default
+    deck.theme = Theme.presets[3]
+    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(deck)) as! [String: Any]
+    json.removeValue(forKey: "lookAdjustments")
+    json["lookAdjustment"] = ["glow": 0.4, "afterglow": 1, "scanlines": 1.5]
+    let loaded = try JSONDecoder().decode(DeckConfig.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(loaded.lookAdjustments == [Theme.presets[3].name: LookAdjustment(glow: 0.4, afterglow: 1, scanlines: 1.5)])
+}
+
+@Test func hidingTheDeckStopsTheAudioUnlessTheMenuBarShowsBars() {
+    var deck = DeckConfig.default
+    #expect(deck.menuBarDisplay == .barsWhenHidden)
+    #expect(deck.needsAudio && !deck.menuBarShowsBars)
+    deck.deckHidden = true
+    #expect(deck.needsAudio && deck.menuBarShowsBars)
+    deck.menuBarDisplay = .icon
+    #expect(!deck.needsAudio && !deck.menuBarShowsBars)
+    deck.menuBarDisplay = .bars
+    deck.deckHidden = false
+    #expect(deck.needsAudio && deck.menuBarShowsBars)
+}
+
+@Test func miniMeterShowsTheLoudestBandInEachColumn() {
+    var frame = SpectrumFrame.silent(bands: 32)
+    frame.levels[5] = 0.5     // column 1 of 8
+    frame.levels[6] = 1.0     // the louder band in the same column wins
+    frame.peaks[30] = 0.9     // a peak with no level, in the last column
+    let columns = MiniMeter.columns(frame, count: 8, rows: 6)
+    #expect(columns.count == 8)
+    #expect(columns[1].lit == 6)
+    #expect(columns[0] == MiniMeter.Column(lit: 0, peak: nil))
+    #expect(columns[7] == MiniMeter.Column(lit: 0, peak: 5))
+    #expect(MiniMeter.columns(.silent(bands: 32), count: 7, rows: 6).allSatisfy { $0.lit == 0 && $0.peak == nil })
+}
+
+@Test func menuBarMeterDefaultsToWideAndExtraWideShowsEveryBand() {
+    #expect(DeckConfig.default.menuBarWidth == .wide)
+    let widths = MenuBarWidth.allCases.map(\.columns)
+    #expect(widths == widths.sorted())
+    var frame = SpectrumFrame.silent(bands: 32)
+    for b in 0..<32 { frame.levels[b] = Float(b) / 31 }
+    let lit = MiniMeter.columns(frame, count: MenuBarWidth.extraWide.columns, rows: 6).map(\.lit)
+    #expect(lit == (0..<32).map { Int((Float($0) / 31 * 6).rounded()) })
+}
+

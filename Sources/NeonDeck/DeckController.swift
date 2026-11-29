@@ -14,17 +14,23 @@ final class DeckController: NSObject, NSWindowDelegate {
     /// The effect feed. It sits beside the audio feed, and the view reads both once per frame.
     private var effects: EffectScheduler
     var onChange: ((DeckConfig) -> Void)?
+    /// Every spectrum frame, for the menu bar meter.
+    var onFrame: ((SpectrumFrame) -> Void)?
+    /// Pulls frames while the window is hidden. The view pulls them while it shows. Only one runs,
+    /// because each pull consumes the audio that arrived since the last.
+    private var hiddenClock: Timer?
 
     init(config: DeckConfig) throws {
         self.config = config
         let feed = AudioFeed(style: config.spectrumStyle)
         self.feed = feed
-        view = try DeckView(layout: config.layout, theme: config.displayTheme) { dt in feed.frame(dt: dt) }
+        view = try DeckView(layout: config.layout, theme: config.displayTheme) { _ in .silent(bands: 0) }
         panel = NSPanel(contentRect: Self.initialRect(config.frame, orientation: config.orientation),
                         styleMask: [.titled, .fullSizeContentView, .resizable, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         effects = EffectScheduler(settings: config.effects, seed: UInt64.random(in: .min ... .max))
         super.init()
+        view.spectrum = { [weak self] dt in self?.nextFrame(dt: dt) ?? .silent(bands: 0) }
         view.effect = { [weak self] dt in self?.effects.step(dt: dt) }
 
         // A titled window gives native resize edges and rounded corners. Hiding the title bar keeps the look borderless.
@@ -41,11 +47,18 @@ final class DeckController: NSObject, NSWindowDelegate {
         panel.contentView = view
         panel.delegate = self
 
-        // Show the window before the first capture starts. Creating a tap can block on the
-        // system audio permission prompt.
-        panel.orderFrontRegardless()
+        if !config.deckHidden { panel.orderFrontRegardless() }
         apply()
     }
+
+    /// Starts audio capture. Call it once the window and menu bar item exist: creating the first tap
+    /// can block on the system audio permission prompt, and they should show while it waits.
+    func start() {
+        started = true
+        apply()
+    }
+
+    private var started = false
 
     func update(_ change: (inout DeckConfig) -> Void) {
         var next = config
@@ -69,10 +82,38 @@ final class DeckController: NSObject, NSWindowDelegate {
         // The window shadow traces the content's alpha, so it would outline every bar.
         panel.hasShadow = config.showBackground
         feed.setStyle(config.spectrumStyle)
-        feed.select(config.source)
+        if started, config.needsAudio { feed.select(config.source) } else { feed.stop() }
+        applyVisibility()
         panel.alphaValue = config.opacity
         panel.level = config.alwaysOnTop ? .floating : .normal
         panel.ignoresMouseEvents = config.clickThrough
+    }
+
+    private func applyVisibility() {
+        if config.deckHidden == panel.isVisible {
+            if config.deckHidden { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
+        }
+        view.isPaused = config.deckHidden
+        let wantsClock = config.deckHidden && config.needsAudio
+        if wantsClock, hiddenClock == nil {
+            var last = CACurrentMediaTime()
+            hiddenClock = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    let now = CACurrentMediaTime()
+                    _ = self?.nextFrame(dt: min(0.1, now - last))
+                    last = now
+                }
+            }
+        } else if !wantsClock {
+            hiddenClock?.invalidate()
+            hiddenClock = nil
+        }
+    }
+
+    private func nextFrame(dt: Double) -> SpectrumFrame {
+        let frame = feed.frame(dt: dt)
+        onFrame?(frame)
+        return frame
     }
 
     func playEffect(_ kind: EffectKind) { effects.start(kind) }

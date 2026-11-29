@@ -16,11 +16,29 @@ do {
     alert.runModal()
     exit(1)
 }
+let menu = MenuController(deck: deck)
 deck.onChange = { config in
     settings.decks[0] = config
     SettingsStore.save(settings)
+    menu.deckChanged()
 }
-let menu = MenuController(deck: deck)
+
+/// Opening NeonDeck again from Finder or Launchpad brings the deck back. That's the way in if the
+/// menu bar is too full to show NeonDeck's icon.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        MainActor.assumeIsolated { deck.update { $0.deckHidden = false } }
+        return false
+    }
+}
+let appDelegate = AppDelegate()
+app.delegate = appDelegate
+// The first tap can block on the system audio permission prompt. Push the window and menu bar item
+// to the screen first, so NeonDeck is visible while the prompt waits.
+DispatchQueue.main.async {
+    CATransaction.flush()
+    deck.start()
+}
 
 // For checking effects without the menu: `open NeonDeck.app --args -playEffect wave`
 if let raw = UserDefaults.standard.string(forKey: "playEffect"), let kind = EffectKind(rawValue: raw) {
