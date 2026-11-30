@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>The glowing spectrum display from a 90s car stereo, floating on your Mac or PC.</strong></p>
+<p align="center"><strong>The glowing spectrum display from a 90s car stereo, floating on your screen.</strong></p>
 
 Remember the head units with the neon-blue graphic equalizer that danced to every song? Faceplate puts that display on your desktop. It listens to whatever your computer is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor. Its look is inspired by the late-90s JDM head units, with their light shows, bass trails and dot-matrix readouts.
 
@@ -53,7 +53,7 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 
 ## Download
 
-Get the latest version from the [Releases page](https://github.com/mitchjd/neondeck/releases/latest).
+Get the latest version from the [Releases page](https://github.com/mitchjd/faceplate/releases/latest).
 
 **On a Mac**, download `Faceplate-…-mac.zip`, open it, and drag Faceplate into your Applications folder.
 The app isn't notarized by Apple yet, so the first time you open it macOS says it can't check it for malicious
@@ -77,8 +77,8 @@ On a Mac it takes a couple of minutes.
 2. Get the code and build the app:
 
    ```sh
-   git clone https://github.com/mitchjd/neondeck.git
-   cd neondeck
+   git clone https://github.com/mitchjd/faceplate.git
+   cd faceplate
    scripts/bundle.sh --open
    ```
 
