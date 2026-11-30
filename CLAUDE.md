@@ -64,9 +64,6 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 
 ## Known issues and next steps
 
-- While the audio permission prompt waits (first launch, and after every rebuild because the app is ad-hoc
-  signed), the deck shows an empty panel. Creating the tap blocks the main thread. Fix: create it off the main
-  thread.
 - Safari and other WebKit apps play audio through a shared WebKit process, so they can't be picked on their own.
 - The window can shift 1–3 pt between launches.
 - On the Mac, Size › Resize… outlines the deck and takes clicks even when it's click-through, so its edges can

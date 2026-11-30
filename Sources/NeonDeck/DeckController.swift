@@ -54,8 +54,7 @@ final class DeckController: NSObject, NSWindowDelegate {
         apply()
     }
 
-    /// Starts audio capture. Call it once the window and menu bar item exist: creating the first tap
-    /// can block on the system audio permission prompt, and they should show while it waits.
+    /// Starts audio capture and the intro animation. Call it once the window and menu bar item exist.
     func start() {
         started = true
         apply()

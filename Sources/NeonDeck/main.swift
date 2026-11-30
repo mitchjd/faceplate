@@ -35,12 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 let appDelegate = AppDelegate()
 app.delegate = appDelegate
-// The first tap can block on the system audio permission prompt. Push the window and menu bar item
-// to the screen first, so NeonDeck is visible while the prompt waits.
-DispatchQueue.main.async {
-    CATransaction.flush()
-    deck.start()
-}
+// Start once the window and menu bar item are on screen. The tap itself is made off the main thread,
+// so the deck keeps drawing while the system audio permission prompt waits.
+DispatchQueue.main.async { deck.start() }
 
 // For checking effects without the menu: `open NeonDeck.app --args -playEffect wave`
 if let raw = UserDefaults.standard.string(forKey: "playEffect"), let kind = EffectKind(rawValue: raw) {
