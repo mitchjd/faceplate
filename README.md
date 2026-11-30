@@ -54,28 +54,28 @@ NeonDeck doesn't have a download yet, so for now you build it yourself. It takes
 
 ## Using NeonDeck
 
-NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock icon. Click the icon to change everything:
+NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock icon. Click the icon for the everyday controls:
 
 | Menu item | What it does |
 | --- | --- |
 | **Hide Deck / Show Deck** | Put the deck away, or bring it back. While it's hidden, the menu bar icon can show live bars. |
 | **Listen To** | All system audio, or one app. Apps playing right now show a ♪. |
 | **Theme** | Switch between the built-in themes. |
-| **Orientation** | Make the bars grow up, right, down or left. |
-| **Size** | Small, Medium or Large. You can also drag the window's edges to any size. |
-| **Look** | Sliders for glow, afterglow and scanlines. Each theme keeps its own. |
-| **Effects** | Choose how often random effects play, or Off. Pick the styles and scene pictures, switch the power-on animation, or play one now. |
-| **Frame Rate** | 60 fps for the smoothest motion, or 30 fps to save battery. |
-| **Menu Bar Icon** | A plain icon, live bars while the deck is hidden (the default), or live bars all the time. Choose a width: Compact, Wide (the default) or Extra Wide. |
 | **Show Background** | Show the dark glass panel and unlit grid, or float the bars on their own. |
-| **Bass Trail** | Show the red marks that carry the bass level across the floor from left to right. |
-| **Side Meters** | Show level ladders up both sides of the floor: the left follows the lows, the right the highs. |
-| **Frequency Labels** | Show or hide the frequency strip. |
-| **Always on Top** | Keep the deck above other windows. |
 | **Click Through** | Let clicks pass through to the windows underneath. Turn it off here when you want to move the deck again. |
-| **Open at Login** | Start NeonDeck automatically when you log in. It also appears in System Settings → General → Login Items. |
+| **Settings…** (⌘,) | Open the settings window for everything else. |
 
-Checkboxes stay open when you click them, so you can change several things at once.
+The settings window has five pages:
+
+| Page | What's on it |
+| --- | --- |
+| **General** | Listen To, Always on Top, Click Through, opacity, size, orientation, Open at Login and frame rate. |
+| **Display** | The theme, the background, frequency labels, the bass trail and side meters. |
+| **Look** | Sliders for glow, afterglow and scanlines. Each theme keeps its own. |
+| **Effects** | How often random effects play (or Off), which styles and scene pictures, the power-on animation, and Play Now. |
+| **Menu Bar** | A plain icon, live bars while the deck is hidden (the default), or live bars all the time, and how wide the live bars are. |
+
+Checkboxes in the menu stay open when you click them, so you can change several things at once.
 
 **Tips**
 
@@ -98,7 +98,6 @@ NeonDeck analyzes audio on your Mac as it plays, turning it into bar heights. It
 
 - **Import your own themes, effects and display styles.** Themes, styles and the look are already stored as plain data, ready for sharing.
 - **A clock and the current track title**, shown head-unit style next to the bars.
-- **A proper settings window**, as more options arrive.
 - **A downloadable app**, so you don't have to build it yourself.
 
 ## Contributing
