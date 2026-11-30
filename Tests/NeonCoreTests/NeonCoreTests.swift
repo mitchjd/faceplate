@@ -391,7 +391,7 @@ private let background = DeckOptions(background: true, trail: false, sideMeters:
     let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
     #expect(!files.isEmpty)
     for file in files {
-        for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") where line.hasPrefix("import ") {
+        for line in try String(contentsOf: file, encoding: .utf8).split(whereSeparator: \.isNewline) where line.hasPrefix("import ") {
             let module = String(line.dropFirst("import ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
             #expect(portable.contains(module), "\(file.lastPathComponent) imports \(module)")
         }
