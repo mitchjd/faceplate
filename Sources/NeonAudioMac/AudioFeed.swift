@@ -6,13 +6,7 @@ import NeonCore
 /// The user picks a source. `reconcile()` turns that choice plus the live process list into one tap.
 @MainActor
 public final class AudioFeed {
-    public enum State: Equatable, Sendable {
-        case idle
-        case running(AudioSource)
-        /// The chosen app has no audio process right now, so the feed shows system audio until it returns.
-        case sourceGone(BundleID)
-        case failed(String)
-    }
+    public typealias State = CaptureState
 
     public private(set) var state: State = .idle {
         didSet { if state != oldValue { onStateChange?(state) } }
@@ -81,14 +75,13 @@ public final class AudioFeed {
 
     private func reconcile() {
         guard !stopped else { return }
-        let want: TapTarget
-        let wantState: State
-        switch requested {
-        case .system:
-            (want, wantState) = (.system, .running(.system))
-        case .app(let id):
+        let (resolved, wantState) = CaptureTarget.resolve(requested) { id in
             let objects = ProcessList.objects(for: id)
-            (want, wantState) = objects.isEmpty ? (.system, .sourceGone(id)) : (.processes(objects), .running(.app(id)))
+            return objects.isEmpty ? nil : objects
+        }
+        let want: TapTarget = switch resolved {
+        case .system: .system
+        case .app(let objects): .processes(objects)
         }
         guard want != target || capture == nil else {
             state = wantState

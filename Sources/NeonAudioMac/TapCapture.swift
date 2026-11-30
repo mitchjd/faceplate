@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import NeonCore
 
 /// What a tap listens to. `.processes` holds Core Audio process object IDs.
 enum TapTarget: Equatable {

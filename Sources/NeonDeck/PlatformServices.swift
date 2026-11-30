@@ -70,13 +70,6 @@ enum LoginItem {
 extension DeckController {
     /// One line on what the deck is listening to, or why it isn't.
     var statusText: String {
-        if !config.needsAudio { return "Deck hidden. Not listening." }
-        return switch feed.state {
-        case .idle: "Not listening"
-        case .running(.system): "Listening to all system audio"
-        case .running(.app(let id)): "Listening to \(AudioApp.name(of: id))"
-        case .sourceGone(let id): "\(AudioApp.name(of: id)) is closed. Showing all audio."
-        case .failed(let reason): "Audio capture failed: \(reason)"
-        }
+        feed.state.statusText(needsAudio: config.needsAudio, name: AudioApp.name(of:))
     }
 }

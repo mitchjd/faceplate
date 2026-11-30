@@ -124,52 +124,46 @@ final class DeckController: NSObject, NSWindowDelegate {
 
     /// The preset the window matches right now, if any. The user can still drag to any size in between.
     var currentSize: DeckSize? {
-        let f = panel.frame
-        return DeckSize.allCases.first { preset in
-            let (w, h) = preset.dimensions(for: config.orientation)
-            return abs(f.width - w) <= 24 && abs(f.height - h) <= 24
-        }
+        DeckSize.matching(width: panel.frame.width, height: panel.frame.height, orientation: config.orientation)
     }
 
     /// Resizes around the window's center and keeps it on screen. windowDidEndLiveResize doesn't fire
     /// for programmatic changes, so the frame is saved here.
     func resize(to preset: DeckSize) {
         let (w, h) = preset.dimensions(for: config.orientation)
-        let f = panel.frame
-        setFrameOnScreen(NSRect(x: f.midX - w / 2, y: f.midY - h / 2, width: w, height: h))
+        setFrameOnScreen(WindowFrame(panel.frame).resized(width: w, height: h))
         saveFrame()
     }
 
-    private func setFrameOnScreen(_ rect: NSRect) {
-        let visible = panel.screen?.visibleFrame ?? rect
-        var fitted = rect
-        fitted.origin.x = min(max(fitted.minX, visible.minX), visible.maxX - fitted.width)
-        fitted.origin.y = min(max(fitted.minY, visible.minY), visible.maxY - fitted.height)
-        panel.setFrame(fitted, display: true, animate: true)
+    private func setFrameOnScreen(_ frame: WindowFrame) {
+        let visible = panel.screen.map { WindowFrame($0.visibleFrame) } ?? frame
+        panel.setFrame(NSRect(frame.fitted(in: visible)), display: true, animate: true)
     }
 
     private static func initialRect(_ saved: WindowFrame?, orientation: Orientation) -> NSRect {
-        if let f = saved { return NSRect(x: f.x, y: f.y, width: f.width, height: f.height) }
+        if let saved { return NSRect(saved) }
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let (w, h) = DeckSize.medium.dimensions(for: orientation)
-        if orientation.isVertical {
-            return NSRect(x: screen.maxX - w - 20, y: screen.midY - h / 2, width: w, height: h)
-        }
-        return NSRect(x: screen.midX - w / 2, y: screen.minY + 80, width: w, height: h)
+        return NSRect(WindowFrame.initial(orientation: orientation, visible: WindowFrame(screen), yUp: true))
     }
 
     /// Turning between horizontal and vertical swaps width and height around the window's center,
     /// so a 600×200 strip becomes a 200×600 column. The new frame is saved by windowDidMove.
     private func swapWindowAxes() {
-        let f = panel.frame
-        setFrameOnScreen(NSRect(x: f.midX - f.height / 2, y: f.midY - f.width / 2, width: f.height, height: f.width))
+        setFrameOnScreen(WindowFrame(panel.frame).axesSwapped)
     }
 
     private func saveFrame() {
-        let f = panel.frame
-        update { $0.frame = WindowFrame(x: f.minX, y: f.minY, width: f.width, height: f.height) }
+        update { $0.frame = WindowFrame(panel.frame) }
     }
 
     func windowDidMove(_ notification: Notification) { saveFrame() }
     func windowDidEndLiveResize(_ notification: Notification) { saveFrame() }
+}
+
+extension WindowFrame {
+    init(_ r: NSRect) { self.init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
+}
+
+extension NSRect {
+    init(_ f: WindowFrame) { self.init(x: f.x, y: f.y, width: f.width, height: f.height) }
 }
