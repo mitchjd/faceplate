@@ -18,6 +18,8 @@ final class DeckController {
     private var needsRedraw = true
     private var started = false
     private var cells: [NWCell] = []
+    /// `config.drawnLayout`, worked out once per change instead of every frame.
+    private var layout: [PlacedElement] = []
     private let tray = TrayMeter()
     private var framesDrawn = 0
     private var smoke: (deadline: Double, done: ([String]) -> Void)?
@@ -31,7 +33,7 @@ final class DeckController {
 
     init(config: DeckConfig) throws {
         self.config = config
-        feed = AudioFeed(style: config.spectrumStyle)
+        feed = AudioFeed(style: config.drawnSpectrumStyle)
         effects = EffectScheduler(settings: config.effects, seed: UInt64.random(in: .min ... .max))
 
         var callbacks = NWCallbacks()
@@ -85,7 +87,9 @@ final class DeckController {
     /// Safe to call any number of times.
     private func apply() {
         effects.settings = config.effects
-        feed.setStyle(config.spectrumStyle)
+        // The grid follows the window's size, which is saved in `config.frame` once a resize ends.
+        layout = config.drawnLayout
+        feed.setStyle(config.drawnSpectrumStyle)
         if started, config.needsAudio { feed.select(config.source) } else { feed.stop() }
         nw_deck_set_visible(deck, config.deckHidden ? 0 : 1)
         nw_deck_set_topmost(deck, config.alwaysOnTop ? 1 : 0)
@@ -151,7 +155,7 @@ final class DeckController {
         if config.menuBarShowsBars { tray.show(frame, theme: config.displayTheme, width: config.menuBarWidth, on: deck) }
         guard !config.deckHidden else { return }
         let theme = config.displayTheme
-        scene.update(layout: config.layout, orientation: config.orientation, theme: theme, options: config.options,
+        scene.update(layout: layout, orientation: config.orientation, theme: theme, options: config.options,
                      frame: frame, effect: effects.step(dt: dt), dt: dt)
         // Settled bars in silence draw the same picture again, so skip it.
         if !needsRedraw, scene.items == shown { return }

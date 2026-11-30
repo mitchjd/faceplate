@@ -52,6 +52,11 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - **The background panel's shape comes from the renderer.** With the background on, `PostProcess` covers wherever
   the blurred scene has light, so the panel follows the floor and the unlit grid instead of filling the window.
   NeonCore decides what lights. The Windows renderer needs the same blur-and-cover step.
+- **Bigger decks show a finer grid.** Scaling only the segments also scales their rounded corners and halos,
+  which reads as blur. `GridDensity` steps the bands with the deck's length and the rows with its height (×1.25,
+  ×1.5, ×2 from 1.25, 1.5 and 2 times Medium), and the trail steps faster to cross in the same time. The saved
+  style stays as designed: platforms draw `drawnLayout` and analyze with `drawnSpectrumStyle`. Bands narrower
+  than an FFT bin interpolate between bins, so bass bands don't move in pairs.
 - **Settings window.** The menu bar keeps the everyday options (`SettingsLayout.trayMenu`). Everything else is in
   the settings window. Both are drawn from `SettingsLayout` in NeonCore, so Windows shows the same settings in the
   same order with its own controls. Open a page directly with `open build/NeonDeck.app --args -openSettings effects`
@@ -64,6 +69,9 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   thread.
 - Safari and other WebKit apps play audio through a shared WebKit process, so they can't be picked on their own.
 - The window can shift 1–3 pt between launches.
+- On the Mac, Size › Resize… outlines the deck and takes clicks even when it's click-through, so its edges can
+  be dragged. Windows already resizes from its edges but has no such mode for a click-through deck yet. It would
+  need the C layer to draw an outline and to stop being click-through while the mode is on.
 - Windows has no settings window yet: the tray menu shows every `SettingsLayout` page as a submenu, with
   sliders as lists of steps (`SettingControl.menuSteps`).
 - The Windows app is checked only by CI's smoke test so far. Audio capture, per-app capture, click-through

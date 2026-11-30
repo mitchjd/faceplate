@@ -676,6 +676,8 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     #expect(DeckSize.matching(width: 610, height: 190, orientation: .up) == .medium)
     #expect(DeckSize.matching(width: 200, height: 600, orientation: .right) == .medium)
     #expect(DeckSize.matching(width: 700, height: 250, orientation: .up) == nil)
+    #expect(DeckSize.matching(width: 1440, height: 480, orientation: .up) == .extraLarge)
+    #expect(DeckSize.extraLarge.displayName == "Extra Large")
 }
 
 @Test func menuStepsCoverTheSliderInAFewWholeSteps() {
@@ -685,6 +687,57 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     let glow = SettingControl.menuSteps(range: 0...2, step: 0.05)
     #expect(glow.contains { abs($0 - 1) < 1e-9 })
     #expect(glow.count <= 9 && glow.last == 2)
+}
+
+@Test func biggerDecksShowAFinerGrid() {
+    let style = SpectrumStyle.headUnit
+    func fitted(_ size: DeckSize, _ orientation: Orientation = .up) -> SpectrumStyle {
+        var deck = DeckConfig.default
+        deck.orientation = orientation
+        let (w, h) = size.dimensions(for: orientation)
+        deck.frame = WindowFrame(x: 0, y: 0, width: w, height: h)
+        return deck.drawnSpectrumStyle
+    }
+    // Medium and smaller draw the style as designed. A deck that was never moved opens at Medium.
+    #expect(fitted(.small) == style)
+    #expect(fitted(.medium) == style)
+    #expect(DeckConfig.default.drawnSpectrumStyle == style)
+    // Larger decks get more and slightly bigger segments, not only bigger ones.
+    #expect((fitted(.large).bands, fitted(.large).rows) == (48, 30))
+    #expect((fitted(.extraLarge).bands, fitted(.extraLarge).rows) == (64, 40))
+    #expect(1020 / 48.0 > 600 / 32.0)
+    // Turned on its side, the deck's height runs across the bands.
+    #expect(fitted(.extraLarge, .right).bands == 64)
+    // A wide, short deck steps up the bands only.
+    #expect(style.fitted(across: 2, up: 1).rows == style.rows)
+}
+
+@Test func theTrailCrossesTheFloorInTheSameTimeOnAFinerGrid() {
+    let style = SpectrumStyle.headUnit, fine = style.fitted(across: 2, up: 2)
+    #expect(abs(Double(fine.bands) * fine.trailStep - Double(style.bands) * style.trailStep) < 1e-9)
+}
+
+@Test func fittingTheGridKeepsTheSavedLayout() {
+    var deck = DeckConfig.default
+    deck.frame = WindowFrame(x: 0, y: 0, width: 1440, height: 480)
+    #expect(deck.spectrumStyle == .headUnit)
+    #expect(deck.drawnLayout.map(\.rect) == deck.layout.map(\.rect))
+    #expect(deck.drawnLayout.contains { $0.element == .spectrum(deck.drawnSpectrumStyle) })
+}
+
+@Test func bassBandsNarrowerThanABinStillDifferFromTheirNeighbours() {
+    var style = SpectrumStyle.headUnit
+    style.bands = 64
+    let centres = SpectrumAnalyzer.bandCentres(style: style, sampleRate: rate, fftSize: SpectrumAnalyzer.fftSize)
+    let narrow = centres.prefix { $0 != nil }.map { $0! }
+    #expect(narrow.count > 4)
+    #expect(zip(narrow, narrow.dropFirst()).allSatisfy { $0 < $1 })
+    var a = SpectrumAnalyzer(style: style, sampleRate: rate)
+    let levels = run(&a, sine(55, amplitude: 0.05), seconds: 0.5).levels
+    // The bands around the tone, all within a couple of bins of it, each read their own level.
+    let near = levels.prefix(8)
+    #expect(near.allSatisfy { $0 > 0 })
+    #expect(zip(near, near.dropFirst()).allSatisfy { $0 != $1 })
 }
 
 @Test func headUnitGlowStartsAt70PercentAndResetReturnsThere() {

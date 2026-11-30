@@ -11,6 +11,9 @@ public struct SpectrumAnalyzer {
     private let window: [Float]
     /// For each band, the FFT bin range it covers.
     private let bandBins: [ClosedRange<Int>]
+    /// For each band narrower than one bin, its centre as a fractional bin. Without it, neighbouring bass
+    /// bands would read the same bin and move in lockstep.
+    private let bandCentres: [Double?]
     private var levels: [Float]
     private var peaks: [Float]
     private var peakTimers: [Double]
@@ -41,6 +44,7 @@ public struct SpectrumAnalyzer {
         fft = FFT(size: n)
         window = (0..<n).map { 0.5 * (1 - Float(cos(2 * Double.pi * Double($0) / Double(n)))) }
         bandBins = Self.bandBins(style: style, sampleRate: sampleRate, fftSize: n)
+        bandCentres = Self.bandCentres(style: style, sampleRate: sampleRate, fftSize: n)
         levels = Array(repeating: 0, count: style.bands)
         peaks = Array(repeating: 0, count: style.bands)
         peakTimers = Array(repeating: 0, count: style.bands)
@@ -67,6 +71,18 @@ public struct SpectrumAnalyzer {
         }
     }
 
+    static func bandCentres(style: SpectrumStyle, sampleRate: Double, fftSize: Int) -> [Double?] {
+        let binHz = sampleRate / Double(fftSize)
+        let lastBin = Double(fftSize / 2 - 1)
+        let ratio = min(style.maxHz, sampleRate / 2) / style.minHz
+        return (0..<style.bands).map { b in
+            let lo = style.minHz * pow(ratio, Double(b) / Double(style.bands))
+            let hi = style.minHz * pow(ratio, Double(b + 1) / Double(style.bands))
+            guard hi - lo < binHz else { return nil }
+            return min(lastBin - 1, max(1, (lo * hi).squareRoot() / binHz))
+        }
+    }
+
     /// `samples` holds the most recent `fftSize` mono samples. Fewer are zero-padded at the front.
     public mutating func process(_ samples: [Float], dt: Double) -> SpectrumFrame {
         let n = Self.fftSize
@@ -88,7 +104,14 @@ public struct SpectrumAnalyzer {
             // so 4 / n makes a full-scale sine read 1.0 in its bin.
             let scale = 4 / Float(n)
             for b in 0..<style.bands {
-                let peakMag = magnitudes[bandBins[b]].max()! * scale
+                let mag: Float
+                if let centre = bandCentres[b] {
+                    let i = Int(centre), f = Float(centre - Double(i))
+                    mag = magnitudes[i] * (1 - f) + magnitudes[i + 1] * f
+                } else {
+                    mag = magnitudes[bandBins[b]].max()!
+                }
+                let peakMag = mag * scale
                 let db = 20 * log10(max(Double(peakMag), 1e-9))
                 targets[b] = Float(min(1, max(0, 1 - db / style.floorDB)))
             }

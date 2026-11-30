@@ -248,18 +248,53 @@ public enum Orientation: String, Hashable, Codable, Sendable, CaseIterable {
 }
 
 /// Preset window sizes. Medium is the default. Vertical orientations swap width and height.
+/// Large and Extra Large also show a finer grid (`GridDensity`), so they stay as crisp as Medium.
 public enum DeckSize: String, CaseIterable, Sendable {
-    case small, medium, large
+    case small, medium, large, extraLarge
 
-    public var displayName: String { rawValue.capitalized }
+    public var displayName: String {
+        switch self {
+        case .small: "Small"
+        case .medium: "Medium"
+        case .large: "Large"
+        case .extraLarge: "Extra Large"
+        }
+    }
 
     public func dimensions(for orientation: Orientation) -> (width: Double, height: Double) {
         let (w, h): (Double, Double) = switch self {
         case .small: (400, 135)
         case .medium: (600, 200)
-        case .large: (900, 300)
+        case .large: (1020, 340)
+        case .extraLarge: (1440, 480)
         }
         return orientation.isVertical ? (h, w) : (w, h)
+    }
+}
+
+/// A bigger deck shows more segments as well as bigger ones. Scaling only the segments would also scale their
+/// rounded corners and halos, which then read as blur. Each axis steps on its own: the deck's length across the
+/// bands sets how many bands there are, and its length up the bars sets the rows. Medium and smaller show the
+/// style as designed.
+public enum GridDensity {
+    /// The size against Medium at which an axis steps up, and what its count is multiplied by from there.
+    /// Between steps the segments grow, so a deck just below a step has slightly larger segments than Medium.
+    static let steps: [(from: Double, scale: Double)] = [(1.25, 1.25), (1.5, 1.5), (2, 2)]
+
+    public static func scale(forSize ratio: Double) -> Double {
+        steps.last { ratio >= $0.from }?.scale ?? 1
+    }
+}
+
+extension SpectrumStyle {
+    /// This style on a deck `across` times Medium's length across the bands and `up` times its height.
+    public func fitted(across: Double, up: Double) -> SpectrumStyle {
+        var s = self
+        s.bands = Int((Double(bands) * GridDensity.scale(forSize: across)).rounded())
+        s.rows = Int((Double(rows) * GridDensity.scale(forSize: up)).rounded())
+        // The trail steps one band at a time, so with more bands it steps faster to cross in the same time.
+        s.trailStep = trailStep * Double(bands) / Double(s.bands)
+        return s
     }
 }
 
@@ -407,10 +442,34 @@ public struct DeckConfig: Hashable, Codable, Sendable {
         }
     }
 
-    /// The style the audio analyzer should use: the first spectrum element's.
+    /// The first spectrum element's style, as saved. `drawnSpectrumStyle` is what the deck shows at its size.
     public var spectrumStyle: SpectrumStyle {
         for placed in layout { if case .spectrum(let style) = placed.element { return style } }
         return .headUnit
+    }
+
+    /// The window's size against Medium's, in the deck's own unrotated space: across the bands and up the bars.
+    /// A deck that has never been moved opens at Medium.
+    public var sizeAgainstMedium: (across: Double, up: Double) {
+        guard let frame else { return (1, 1) }
+        let medium = DeckSize.medium.dimensions(for: orientation)
+        let (x, y) = (frame.width / medium.width, frame.height / medium.height)
+        return orientation.isVertical ? (y, x) : (x, y)
+    }
+
+    /// The layout as drawn: each spectrum's grid fitted to the window's size (`GridDensity`).
+    public var drawnLayout: [PlacedElement] {
+        let size = sizeAgainstMedium
+        return layout.map { placed in
+            guard case .spectrum(let style) = placed.element else { return placed }
+            return PlacedElement(element: .spectrum(style.fitted(across: size.across, up: size.up)), rect: placed.rect)
+        }
+    }
+
+    /// The style the audio analyzer should use: the first spectrum's, fitted to the window's size.
+    public var drawnSpectrumStyle: SpectrumStyle {
+        let size = sizeAgainstMedium
+        return spectrumStyle.fitted(across: size.across, up: size.up)
     }
 }
 

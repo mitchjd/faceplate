@@ -43,6 +43,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var apps: [AudioApp] = []
     @Published private(set) var openAtLogin = LoginItem.isEnabled
     @Published var page = SettingsPage.ID.general
+    @Published private(set) var adjustingSize = false
     let deck: DeckController
 
     init(deck: DeckController) {
@@ -51,7 +52,10 @@ final class SettingsModel: ObservableObject {
     }
 
     func update(_ change: (inout DeckConfig) -> Void) { deck.update(change) }
-    func deckChanged() { config = deck.config }
+    func deckChanged() {
+        config = deck.config
+        adjustingSize = deck.isAdjustingSize
+    }
 
     func refresh() {
         apps = AudioApp.running()
@@ -170,10 +174,17 @@ private struct SettingRow: View {
                 }
             } label: { label }
         case .windowSize:
-            Picker(selection: Binding(get: { model.deck.currentSize }, set: { size in if let size { model.deck.resize(to: size) } })) {
-                ForEach(DeckSize.allCases, id: \.self) { size in Text(size.displayName).tag(Optional(size)) }
+            LabeledContent {
+                HStack {
+                    Picker(selection: Binding(get: { model.deck.currentSize }, set: { size in if let size { model.deck.resize(to: size) } })) {
+                        ForEach(DeckSize.allCases, id: \.self) { size in Text(size.displayName).tag(Optional(size)) }
+                    } label: { EmptyView() }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    Button(model.adjustingSize ? "Done" : "Resize…") { model.deck.setAdjustingSize(!model.adjustingSize) }
+                }
             } label: { label }
-            .pickerStyle(.segmented)
         case .openAtLogin:
             Toggle(isOn: Binding(get: { model.openAtLogin }, set: { _ in model.toggleOpenAtLogin() })) { label }
         case .playEffect:
