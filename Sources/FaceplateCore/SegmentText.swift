@@ -140,3 +140,61 @@ public enum DemoDelay: String, Hashable, Codable, Sendable, CaseIterable {
         }
     }
 }
+
+/// How the clock changes, like a head unit's display: a new minute rolls the changed digits up, odometer style,
+/// and the clock arriving decodes in from flickering dots, settling from left to right.
+enum ClockTransition {
+    static let rollTime = 0.7
+    static let decodeTime = 1.0
+    /// The rightmost digit starts rolling first, and the leftmost this much of the roll later.
+    static let rollStagger = 0.3
+
+    static func ink(_ e: ActiveEffect, band: Int, row: Int, bands: Int, rows: Int) -> EffectInk {
+        let t = e.transition
+        guard t < 1 else {
+            return SegmentText.ink(e.columns, progress: 0, scroll: false, band: band, row: row, bands: bands, rows: rows)
+        }
+        let (sx, sy) = SegmentText.scale(bands: bands, rows: rows)
+        let height = SegmentFont.height * sy
+        let base = (rows - height) / 2
+        // Segment rows down from the top of the text.
+        let down = height - 1 - (row - base)
+        guard row >= base, down >= 0 else { return .off }
+
+        /// The column of `columns` under this band, centred as the clock is, or nil outside the text.
+        func column(_ columns: [UInt8]) -> (index: Int, dots: UInt8)? {
+            let left = (bands - columns.count * sx) / 2
+            guard band >= left, (band - left) / sx < columns.count else { return nil }
+            return ((band - left) / sx, columns[(band - left) / sx])
+        }
+        func lit(_ dots: UInt8?, _ down: Int) -> Bool {
+            guard let dots, down >= 0, down < height else { return false }
+            return dots & (1 << (down / sy)) != 0
+        }
+
+        let now = column(e.columns)
+        if let previous = e.previousColumns {
+            let before = column(previous)
+            // Digits that didn't change stay still.
+            if before?.dots == now?.dots { return lit(now?.dots, down) ? .lit : .off }
+            let width = max(1, e.columns.count * sx)
+            let u = min(1, max(0, Double(band - (bands - width) / 2) / Double(width)))
+            let q = min(1, max(0, (t - rollStagger * (1 - u)) / (1 - rollStagger)))
+            // Old digit, a blank dot row, then the new digit, sliding up through the window.
+            let offset = Int((q * q * (3 - 2 * q) * Double(height + sy)).rounded())
+            let slot = down + offset
+            if slot < height { return lit(before?.dots, slot) ? .lit : .off }
+            return lit(now?.dots, slot - height - sy) ? .lit : .off
+        }
+
+        // Decoding: each column flickers in the accent color until its turn to settle.
+        guard let now else { return .off }
+        let settle = 0.25 + 0.65 * Double(now.index) / Double(max(1, e.columns.count))
+        if t >= settle { return lit(now.dots, down) ? .lit : .off }
+        let tick = UInt64(t * 24)
+        var h = SplitMix64(seed: e.seed ^ UInt64(band) &* 0x9E37_79B1 ^ UInt64(row) &* 0x85EB_CA6B ^ tick &* 0xC2B2_AE35)
+        // The noise thickens toward the digit it becomes, so the time seems to resolve out of it.
+        let density = lit(now.dots, down) ? 0.25 + 0.6 * t / settle : 0.3 * (1 - t / settle)
+        return Double(h.next() % 10_000) / 10_000 < density ? .accent1 : .off
+    }
+}

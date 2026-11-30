@@ -23,7 +23,7 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 - **Listens to any app, or all of them.** Show all system audio, or pick a single app from the menu bar. If you choose Spotify, the bars follow only Spotify, even while a YouTube video plays.
 - **The head-unit look.** Segmented bars with a neon glow that bleeds into neighboring segments, a short afterglow when they switch off, white peak caps that hold and then fall, a red bass trail that carries the beat across the floor from left to right, and faint scanlines. When the music stops suddenly, the bars collapse and the peak caps hang in place, then blink out one by one.
 - **A different intro each time.** At launch and when you switch sources, one of three intros plays at random: the power-on show, a spiral that spins out from the middle, or FACEPLATE scrolling across in dot-matrix letters. Quitting plays a power-off: the floor folds to a line and shrinks to a point.
-- **A clock when it's quiet.** When nothing is playing, the time shows in dot-matrix segments, in 12- or 24-hour style. Music brings the bars straight back.
+- **A clock when it's quiet.** When nothing is playing, the time decodes in from flickering dots and shows in dot-matrix segments, in 12- or 24-hour style. Each new minute rolls the digits that change, like an odometer. Music brings the bars straight back.
 - **Track titles.** When a new song starts, its title scrolls across the deck once, the way head units showed CD text. On a Mac this works with Music and Spotify. On Windows it works with any player that shows up in the volume flyout.
 - **Floats over everything.** It stays on top of your other windows, on every desktop and over full-screen apps. Drag it anywhere. Turn on click-through and you can work underneath it.
 - **Transparent by default.** Only the bars float over your desktop. Switch on the background for a dark glass panel shaped like the floor, with the purple unlit grid glowing behind the bars, so the deck stays readable over any wallpaper.
@@ -36,7 +36,7 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 
 - **Tuck it into the menu bar.** Hide the deck when you want your screen back. The menu bar icon turns into a tiny live spectrum with peak caps, so the music still has its lights.
 - **Light shows that follow the music.** Every so often a wave, a scanner sweep, a sparkle or a ripple passes through in accent colors, like the demo animations on old stereos. They land on the beat, and a drop in the music can bring one in early. Choose how often they play and which styles you like, or turn them off.
-- **Demo mode.** Like a stereo in a showroom: after a long silence, the deck plays its effects in turn with the clock between them. It's off until you pick a delay in Settings.
+- **Demo mode.** Like a stereo in a showroom: after two minutes of silence, the deck plays its effects in turn with the clock between them. Pick a longer delay, or turn it off, in Settings.
 - **A settings window.** The menu bar keeps the everyday controls. Everything else, from opacity to effects, is in Settings.
 - **Themes.** Head Unit cyan, Amber VFD, Green VFD and Magenta. Each theme has its own colors and its own glow, afterglow and scanlines, tuned so its segments stay crisp.
 - **Share themes.** Import themes, display styles and scene pictures from a file, or export the theme you've tuned to share it. Files are plain JSON, so you can write your own: [docs/themes](docs/themes/README.md) explains the format and has an example to try.

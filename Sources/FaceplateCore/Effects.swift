@@ -151,7 +151,7 @@ public struct EffectSettings: Hashable, Codable, Sendable {
 
     public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>,
                 intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true, followsMusic: Bool = true,
-                clock: ClockStyle = .systemDefault, trackTitles: Bool = true, demo: DemoDelay = .off,
+                clock: ClockStyle = .systemDefault, trackTitles: Bool = true, demo: DemoDelay = .twoMinutes,
                 pictures: [ScenePicture] = [], picturesOff: Set<String> = []) {
         (self.enabled, self.frequency, self.kinds, self.intros) = (enabled, frequency, kinds, intros)
         (self.powerOff, self.followsMusic, self.clock, self.trackTitles, self.demo) = (powerOff, followsMusic, clock, trackTitles, demo)
@@ -235,6 +235,11 @@ public struct ActiveEffect: Hashable, Sendable {
     public private(set) var columns: [UInt8]
     /// What an imported picture effect shows.
     public private(set) var picture: ScenePicture?
+    /// The clock's change in progress, from 0 to 1, where 1 is settled. With `previousColumns`, the digits
+    /// that changed roll up like an odometer. Without, the time decodes in from flickering dots.
+    public internal(set) var transition: Double = 1
+    /// What the clock showed before its latest change.
+    public internal(set) var previousColumns: [UInt8]?
     /// Seconds from start to finish. A title's depends on its length.
     public let duration: Double
 
@@ -314,7 +319,19 @@ public struct EffectScheduler: Sendable {
         guard var effect = active else { return }
         if effect.kind == .clock {
             let text = settings.clock.text(for: now)
-            if settings.clock == .off { active = nil } else if text != effect.text { begin(.clock, text: text) }
+            if settings.clock == .off {
+                active = nil
+            } else if text != effect.text {
+                // A new minute: the changed digits roll over from the ones before.
+                var next = ActiveEffect(kind: .clock, progress: 0, reversed: effect.reversed, seed: effect.seed, text: text)
+                next.previousColumns = effect.columns
+                next.transition = 0
+                active = next
+            } else if effect.transition < 1 {
+                let time = effect.previousColumns == nil ? ClockTransition.decodeTime : ClockTransition.rollTime
+                effect.transition = min(1, effect.transition + dt / time)
+                active = effect
+            }
             return
         }
         effect.progress += dt / effect.duration
@@ -408,6 +425,8 @@ public struct EffectScheduler: Sendable {
         guard !poweredOff else { return }
         active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next(), text: text,
                               picture: picture)
+        // The clock arriving, after silence or after a demo effect, decodes in rather than appearing at once.
+        if kind == .clock { active?.transition = 0 }
         startedIdle = silentFor > 0 && kind != .title
     }
 
@@ -473,7 +492,7 @@ public enum EffectPattern {
         case .title:
             return SegmentText.ink(e.columns, progress: p, scroll: true, band: band, row: row, bands: bands, rows: rows)
         case .clock:
-            return SegmentText.ink(e.columns, progress: p, scroll: false, band: band, row: row, bands: bands, rows: rows)
+            return ClockTransition.ink(e, band: band, row: row, bands: bands, rows: rows)
         case .skyline, .mountains, .sunset:
             return ScenePicture.of(e.kind)!.ink(progress: p, u: u, row: row, rows: rows)
         case .picture:
