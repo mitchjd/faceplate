@@ -1,8 +1,10 @@
 #!/bin/sh
 # Builds Faceplate.app into build/ from the SwiftPM release binary.
 # macOS asks for system audio permission per signed app bundle, so the app must be a signed bundle.
-# Usage: scripts/bundle.sh [--open]
+# Usage: scripts/bundle.sh [--open]. VERSION=v0.2.0 stamps that version; CI passes the release tag.
 set -eu
+VERSION=${VERSION:-0.0.0}
+VERSION=${VERSION#v}
 
 cd "$(dirname "$0")/.."
 swift build -c release --product Faceplate
@@ -13,7 +15,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Faceplate "$APP/Contents/MacOS/Faceplate"
 cp docs/brand/Faceplate.icns "$APP/Contents/Resources/Faceplate.icns"
 
-cat > "$APP/Contents/Info.plist" <<'EOF'
+cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -23,7 +25,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
     <key>CFBundleExecutable</key><string>Faceplate</string>
     <key>CFBundleIconFile</key><string>Faceplate</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSUIElement</key><true/>

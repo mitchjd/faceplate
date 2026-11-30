@@ -47,7 +47,7 @@ jobs:
         run: swift run FaceplateCoreTests
       - name: Build and pack
         run: |
-          scripts/bundle.sh
+          VERSION="${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}" scripts/bundle.sh
           ditto -c -k --keepParent build/Faceplate.app "build/Faceplate-${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}-mac.zip"
       - uses: actions/upload-artifact@v4
         with:
