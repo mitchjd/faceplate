@@ -19,12 +19,15 @@ final class DeckController: NSObject, NSWindowDelegate {
     /// Pulls frames while the window is hidden. The view pulls them while it shows. Only one runs,
     /// because each pull consumes the audio that arrived since the last.
     private var hiddenClock: Timer?
+    /// Shown while the user adjusts the deck's size. It isn't saved: the mode ends with the app.
+    private var resizeOverlay: ResizeOverlay?
+    var isAdjustingSize: Bool { resizeOverlay != nil }
 
     init(config: DeckConfig) throws {
         self.config = config
-        let feed = AudioFeed(style: config.spectrumStyle)
+        let feed = AudioFeed(style: config.drawnSpectrumStyle)
         self.feed = feed
-        view = try DeckView(layout: config.layout, theme: config.displayTheme) { _ in .silent(bands: 0) }
+        view = try DeckView(layout: config.drawnLayout, theme: config.displayTheme) { _ in .silent(bands: 0) }
         panel = NSPanel(contentRect: Self.initialRect(config.frame, orientation: config.orientation),
                         styleMask: [.titled, .fullSizeContentView, .resizable, .nonactivatingPanel],
                         backing: .buffered, defer: false)
@@ -76,7 +79,6 @@ final class DeckController: NSObject, NSWindowDelegate {
     /// Safe to call any number of times. Each setter is a no-op when the value is unchanged.
     private func apply() {
         view.theme = config.displayTheme
-        view.layout = config.layout
         view.options = config.options
         view.orientation = config.orientation
         view.preferredFramesPerSecond = config.frameRate.rawValue
@@ -85,12 +87,40 @@ final class DeckController: NSObject, NSWindowDelegate {
         panel.backgroundColor = .clear
         // The window shadow traces the content's alpha, so it would outline every bar.
         panel.hasShadow = false
-        feed.setStyle(config.spectrumStyle)
+        fitGrid()
         if started, config.needsAudio { feed.select(config.source) } else { feed.stop() }
         applyVisibility()
         panel.alphaValue = config.opacity
         panel.level = config.alwaysOnTop ? .floating : .normal
-        panel.ignoresMouseEvents = config.clickThrough
+        panel.ignoresMouseEvents = config.clickThrough && !isAdjustingSize
+    }
+
+    /// The grid follows the window's size as it is now, so it steps finer or coarser during a drag too.
+    private func fitGrid() {
+        var fitted = config
+        fitted.frame = WindowFrame(panel.frame)
+        view.layout = fitted.drawnLayout
+        feed.setStyle(fitted.drawnSpectrumStyle)
+        let style = fitted.drawnSpectrumStyle
+        resizeOverlay?.show(width: panel.frame.width, height: panel.frame.height, bands: style.bands, rows: style.rows)
+    }
+
+    /// Outlines the deck and takes clicks, even when it's click-through, so its edges can be dragged.
+    /// Done on the overlay, or calling this with false, ends it.
+    func setAdjustingSize(_ on: Bool) {
+        guard on != isAdjustingSize else { return }
+        if on {
+            let overlay = ResizeOverlay { [weak self] in self?.setAdjustingSize(false) }
+            overlay.frame = view.bounds
+            view.addSubview(overlay)
+            resizeOverlay = overlay
+            if config.deckHidden { update { $0.deckHidden = false } }
+        } else {
+            resizeOverlay?.removeFromSuperview()
+            resizeOverlay = nil
+        }
+        apply()
+        onChange?(config)
     }
 
     private func applyVisibility() {
@@ -157,6 +187,7 @@ final class DeckController: NSObject, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) { saveFrame() }
+    func windowDidResize(_ notification: Notification) { fitGrid() }
     func windowDidEndLiveResize(_ notification: Notification) { saveFrame() }
 }
 

@@ -108,6 +108,8 @@ final class MenuController: NSObject, NSMenuDelegate {
             for preset in DeckSize.allCases {
                 sub.addItem(ActionItem(preset.displayName, checked: current == preset) { [deck] in deck.resize(to: preset) })
             }
+            sub.addItem(.separator())
+            sub.addItem(ActionItem("Resize…", checked: deck.isAdjustingSize) { [deck] in deck.setAdjustingSize(!deck.isAdjustingSize) })
             menu.addItem(submenu(title ?? "Size", sub))
         case .openAtLogin:
             menu.addItem(ToggleItem(title ?? "Open at Login", on: LoginItem.isEnabled) { LoginItem.toggle() })

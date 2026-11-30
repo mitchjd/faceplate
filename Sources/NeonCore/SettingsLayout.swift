@@ -34,7 +34,7 @@ public enum SettingsLayout {
                     detail: "Clicks pass through the deck to the windows underneath. Turn it off from the menu bar."),
             .slider(.opacity, "Opacity", \.opacity, range: 0.3...1, step: 0.05),
             SettingItem(.size, "Size", control: .platform(.windowSize),
-                        detail: "You can also drag the window's edges to any size."),
+                        detail: "Bigger sizes show more, finer segments. Resize… lets you drag the deck's edges to any size."),
             .choice(.orientation, "Orientation", \.orientation, Orientation.allCases.map { ($0.displayName, $0) }),
         ]),
         SettingsGroup(title: "Startup", items: [
@@ -194,7 +194,7 @@ extension SettingControl {
 public enum PlatformSetting: Sendable {
     /// "All system audio" plus the apps that have opened audio, which only the OS can list.
     case audioSource
-    /// Small, Medium and Large presets that resize the window around its centre (`DeckSize`).
+    /// The `DeckSize` presets, which resize the window around its centre, and a way to drag it to any size.
     case windowSize
     /// The OS's own login items.
     case openAtLogin
