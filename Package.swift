@@ -6,21 +6,26 @@ import PackageDescription
 // `swift run NeonCoreTests`. A failing test exits 1.
 let cltFrameworks = "/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
 let cltLibs = "/Library/Developer/CommandLineTools/Library/Developer/usr/lib"
-let testingSwift: [SwiftSetting] = [.unsafeFlags(["-F", cltFrameworks], .when(platforms: [.macOS]))]
+let testingSwift: [SwiftSetting] = [.unsafeFlags(["-F", cltFrameworks])]
 let testingLink: [LinkerSetting] = [.unsafeFlags([
     "-F", cltFrameworks,
     "-Xlinker", "-rpath", "-Xlinker", cltFrameworks,
     "-Xlinker", "-rpath", "-Xlinker", cltLibs,
-], .when(platforms: [.macOS]))]
+])]
 
 // Shared by every platform: settings, themes, analysis, effects, and what each frame shows (DeckScene).
 // Imports only Foundation. A test enforces it, because the Windows app builds this module too.
-var targets: [Target] = [
-    .target(name: "NeonCore"),
-    .executableTarget(
-        name: "NeonCoreTests", dependencies: ["NeonCore"], path: "Tests/NeonCoreTests",
-        swiftSettings: testingSwift, linkerSettings: testingLink),
-]
+var targets: [Target] = [.target(name: "NeonCore")]
+
+#if os(Windows)
+// Windows has a working `swift test`, so the tests are an ordinary test target there.
+targets.append(.testTarget(name: "NeonCoreTests", dependencies: ["NeonCore"], path: "Tests/NeonCoreTests",
+                           exclude: ["Runner.swift"]))
+#else
+targets.append(.executableTarget(
+    name: "NeonCoreTests", dependencies: ["NeonCore"], path: "Tests/NeonCoreTests",
+    swiftSettings: testingSwift, linkerSettings: testingLink))
+#endif
 
 #if os(Windows)
 targets += [
