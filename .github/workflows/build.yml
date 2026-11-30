@@ -1,27 +1,15 @@
 name: Build
 
-# Kept lean, because the repo is private and Actions bills Windows minutes at 2x and macOS at 10x:
-# - A push to main builds, tests and smoke-tests the Windows app, unless it only touches docs or dev scripts.
-#   The Mac app builds and tests locally, so it isn't built per push.
-# - A tag such as v0.2.0 builds both apps and publishes them as a GitHub release.
-# - A pull request builds, tests and smoke-tests the Windows app, with a read-only token. Outside contributors'
-#   runs wait for the maintainer's approval.
-# - Feature branches don't build on push. Run this by hand to check one: gh workflow run build.yml --ref <branch>
-#   (add -f mac=true to build the Mac app too).
+# Every push to any branch, and every pull request, builds, tests and packs both apps. The Windows app also gets a
+# smoke test. A tag such as v0.2.0 publishes the build as a GitHub release. The repo is public, so standard
+# runners cost nothing. Outside contributors' pull request runs wait for the maintainer's approval.
 # A newer push cancels the run still going for the same branch. Releases are never cancelled.
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
-    paths-ignore: ["**.md", "docs/**", "scripts/dev/**", "scripts/brand/**", "prototypes/**"]
-  # Every pull request builds, even docs-only ones: main requires this check, and a skipped run never reports.
   pull_request:
   workflow_dispatch:
-    inputs:
-      mac:
-        description: Build the Mac app too
-        type: boolean
-        default: false
 
 # Read-only unless a job asks for more. Only the release job writes.
 permissions:
@@ -59,7 +47,6 @@ jobs:
           path: build/smoke*
 
   mac:
-    if: github.ref_type == 'tag' || inputs.mac
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7

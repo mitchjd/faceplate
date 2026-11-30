@@ -10,10 +10,8 @@ feature is designed to be shared first.
   audio permission again.
 - `Package.swift` declares each host's own targets: the Mac app on macOS, `FaceplateWin32` and `FaceplateWindows` on
   Windows. The Windows code is never compiled on a Mac, so check it in CI.
-- CI (`.github/workflows/build.yml`) is trimmed to save Actions minutes (private repo: Windows bills 2×, macOS
-  10×). Pushes to main build only Windows and skip docs-only changes; tags build both; feature branches build
-  only when asked: `gh workflow run build.yml --ref <branch>` (add `-f mac=true` for the Mac). Windows code is
-  never compiled on a Mac, so dispatch a branch run before merging Windows changes. On Windows CI also runs
+- CI (`.github/workflows/build.yml`) builds, tests and packs both apps on every push to any branch and on every
+  pull request. The repo is public, so standard runners are free. On Windows CI also runs
   `scripts/smoke-windows.ps1`: the packed app runs with only Windows' own folders on PATH, and its screenshots
   (one playing an effect, one with the tray menu open) and reports are in the `windows-smoke` artifact.
   `gh run download <id> -n windows-smoke` fetches them. The runner has no sound device, so audio capture fails there.
