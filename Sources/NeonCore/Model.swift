@@ -193,11 +193,18 @@ public struct SpectrumFrame: Sendable, Equatable {
     /// The bass trail: where the bass sat within its recent range a few moments ago, one mark per band. Index 0,
     /// at the left, is the newest. Marks move one band right per `SpectrumStyle.trailStep` and keep their height.
     public var trail: [Float]
+    /// A kick or other sharp bass hit starts this frame.
+    public var beat: Bool
+    /// The music jumps up from a quieter stretch on this beat, like the drop after a breakdown.
+    public var drop: Bool
 
-    public init(levels: [Float], peaks: [Float], trail: [Float]? = nil) {
-        (self.levels, self.peaks) = (levels, peaks)
+    public init(levels: [Float], peaks: [Float], trail: [Float]? = nil, beat: Bool = false, drop: Bool = false) {
+        (self.levels, self.peaks, self.beat, self.drop) = (levels, peaks, beat, drop)
         self.trail = trail ?? Array(repeating: 0, count: levels.count)
     }
+
+    /// Nothing worth showing is playing.
+    public var isSilent: Bool { (levels.max() ?? 0) < 0.08 }
 
     public static func silent(bands: Int) -> SpectrumFrame {
         let zero = [Float](repeating: 0, count: bands)

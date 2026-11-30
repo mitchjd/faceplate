@@ -171,7 +171,7 @@ final class DeckController {
         guard !config.deckHidden else { return }
         let theme = config.displayTheme
         scene.update(layout: layout, orientation: config.orientation, theme: theme, options: config.options,
-                     frame: frame, effect: effects.step(dt: dt), dt: dt)
+                     frame: frame, effect: effects.step(dt: dt, audio: frame), dt: dt)
         // Settled bars in silence draw the same picture again, so skip it.
         if !needsRedraw, scene.items == shown { return }
         draw(scene.items, theme: theme)

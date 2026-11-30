@@ -832,3 +832,79 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     deck.theme = Theme.presets[1]
     #expect(deck.lookAdjustment == .none)
 }
+
+// MARK: Following the music
+
+/// Kicks on 60 Hz every `period` seconds over noise at `noise` amplitude. Each kick lasts a third of the period.
+func kicks(_ a: inout SpectrumAnalyzer, seconds: Double, period: Double = 0.5, noise: Float = 0, seed: UInt64 = 1) -> [SpectrumFrame] {
+    var rng = SplitMix64(seed: seed)
+    let kick = sine(60)
+    return (0..<Int(seconds / dt)).map { i in
+        let t = Double(i) * dt
+        let on = t.truncatingRemainder(dividingBy: period) < period / 3
+        let samples = (0..<SpectrumAnalyzer.fftSize).map { j -> Float in
+            let n = noise > 0 ? noise * (Float(rng.next() % 2001) / 1000 - 1) : 0
+            return (on ? kick[j] : 0.02 * kick[j]) + n
+        }
+        return a.process(samples, dt: dt)
+    }
+}
+
+@Test func eachKickIsOneBeatAndASteadyToneIsNone() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let frames = kicks(&a, seconds: 5, period: 0.5)
+    #expect((9...11).contains(frames.filter(\.beat).count))
+    var steady = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    _ = run(&steady, sine(60), seconds: 1)
+    #expect(!(0..<120).contains { _ in steady.process(sine(60), dt: dt).beat })
+    // Treble hits aren't beats.
+    var treble = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let hits = (0..<300).map { i in treble.process(i % 30 < 10 ? sine(5000) : sine(5000, amplitude: 0.01), dt: dt) }
+    #expect(!hits.contains { $0.beat })
+}
+
+@Test func aDropIsTheMixJumpingUpAfterAQuieterStretch() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let quiet = kicks(&a, seconds: 10, noise: 0.003)
+    let loud = kicks(&a, seconds: 4, noise: 0.3)
+    #expect(!quiet.contains { $0.drop })
+    #expect(loud.filter(\.drop).count == 1)
+    #expect(loud.prefix(90).contains { $0.drop })
+    // Music that starts from silence has nothing to drop from.
+    var fresh = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    #expect(!kicks(&fresh, seconds: 4, noise: 0.3).contains { $0.drop })
+}
+
+@Test func dueEffectsWaitForABeatAndADropBringsOneInEarly() {
+    func music(beat: Bool = false, drop: Bool = false) -> SpectrumFrame {
+        SpectrumFrame(levels: [0.6, 0.5], peaks: [0.6, 0.5], beat: beat, drop: drop)
+    }
+    let settings = EffectSettings(enabled: true, frequency: .often, kinds: [.scan])
+    // With music and no beat, a due effect holds off for a while, then starts anyway.
+    var s = EffectScheduler(settings: settings, seed: 3)
+    var first: Double?
+    for i in 0..<Int(40 / dt) where s.step(dt: dt, audio: music()) != nil { first = Double(i) * dt; break }
+    #expect(first != nil)
+    var t = EffectScheduler(settings: settings, seed: 3)
+    var plain: Double?
+    for i in 0..<Int(40 / dt) where t.step(dt: dt) != nil { plain = Double(i) * dt; break }
+    #expect(abs(first! - plain! - EffectScheduler.beatWait) < 0.05)
+    // A beat once it's due starts it on that beat.
+    var b = EffectScheduler(settings: settings, seed: 3)
+    var started = false
+    for i in 0..<Int(40 / dt) {
+        let onBeat = Double(i) * dt > plain! + 1 && i % 30 == 0
+        if b.step(dt: dt, audio: music(beat: onBeat)) != nil { started = onBeat; break }
+    }
+    #expect(started)
+    // A drop brings one in early, once half the usual gap has passed, but not before.
+    var d = EffectScheduler(settings: settings, seed: 3)
+    #expect(d.step(dt: dt, audio: music(beat: true, drop: true)) == nil)
+    for _ in 0..<Int(EffectFrequency.often.meanInterval / 2 / dt) { _ = d.step(dt: dt, audio: music()) }
+    #expect(d.step(dt: dt, audio: music(beat: true, drop: true)) != nil || plain! < EffectFrequency.often.meanInterval / 2)
+    // Switched off, beats change nothing.
+    var off = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .often, kinds: [.scan], followsMusic: false), seed: 3)
+    var offStart: Double?
+    for i in 0..<Int(40 / dt) where off.step(dt: dt, audio: music()) != nil { offStart = Double(i) * dt; break }
+    #expect(offStart == plain)
+}
