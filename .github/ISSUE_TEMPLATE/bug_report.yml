@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Faceplate doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what Faceplate did instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Mac or PC
+      options: [Mac, Windows]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Faceplate version
+      description: From the release you downloaded, such as v0.2.0, or "built from source".
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: macOS or Windows version
+      placeholder: macOS 26.1, or Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: What Faceplate was listening to
+      description: All system audio, or the app you picked, such as Spotify.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else
+      description: A screenshot or short recording of the deck helps a lot with anything visual.

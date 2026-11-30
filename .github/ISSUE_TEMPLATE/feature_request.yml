@@ -1,0 +1,16 @@
+name: Feature idea
+description: Something Faceplate could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like Faceplate to do, and when you'd use it.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: A photo or video of a head unit doing it, or a sketch, if you have one.
