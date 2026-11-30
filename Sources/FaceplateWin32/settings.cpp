@@ -4,8 +4,9 @@
 #include <commctrl.h>
 #include <windowsx.h>
 #include <shellscalingapi.h>
-#include <vector>
-#include <string>
+
+// No C++ standard library here: the Swift toolchain's clang is older than the one Visual Studio's library
+// requires. Rows live in a plain array, and their text in strings from fp_widen.
 
 static const wchar_t *kSettingsClass = L"Faceplate.Settings";
 static const wchar_t *kPageClass = L"Faceplate.SettingsPage";
@@ -19,20 +20,26 @@ enum {
 
 enum RowKind { kHeading, kNote, kCheckbox, kChoice, kSlider, kButtons };
 
+enum { kMaxButtons = 8, kMaxLines = 256 };
+
 struct Row {
     RowKind kind;
-    int32_t control = 0;
-    std::wstring title, detail;
-    HWND label = nullptr, detailLabel = nullptr, main = nullptr, value = nullptr;
-    std::vector<HWND> buttons;
-    int32_t lastValue = -1;
+    int32_t control;
+    /// From fp_widen, freed when the page is rebuilt.
+    wchar_t *title, *detail;
+    HWND label, detailLabel, main, value;
+    HWND buttons[kMaxButtons];
+    int buttonCount;
+    int32_t lastValue;
 };
 
 struct FPSettings {
     HWND hwnd = nullptr, tabs = nullptr, page = nullptr;
     FPSettingsCallbacks callbacks = {};
-    std::vector<Row> rows;
-    HFONT font = nullptr, bold = nullptr, small = nullptr;
+    Row *rows = nullptr;
+    int rowCount = 0, rowCapacity = 0;
+    /// `quiet` is the smaller font for details and notes.
+    HFONT font = nullptr, bold = nullptr, quiet = nullptr;
     int scroll = 0, contentHeight = 0;
     /// Which row and which of its windows had the focus before a rebuild, so it can go back there.
     int focusRow = -1, focusPart = -1;
@@ -40,22 +47,39 @@ struct FPSettings {
 
 static FPSettings *g_settings = nullptr;
 
-static std::wstring widen(const char *s) {
-    wchar_t *w = fp_widen(s);
-    std::wstring out(w);
-    free(w);
-    return out;
+static bool empty(const wchar_t *text) { return !text || !text[0]; }
+
+/// Splits a newline-separated list in place. Returns how many lines `out` holds.
+static int split_lines(wchar_t *all, wchar_t **out, int max) {
+    int count = 0;
+    wchar_t *start = all;
+    for (wchar_t *c = all;; c++) {
+        if (*c == L'\n' || *c == 0) {
+            bool end = *c == 0;
+            if (end && c == start && count > 0) break;
+            *c = 0;
+            if (count < max && !(end && c == all)) out[count++] = start;
+            if (end) break;
+            start = c + 1;
+        }
+    }
+    return count;
 }
 
-/// Lines of a newline-separated UTF-8 list.
-static std::vector<std::wstring> lines(const char *s) {
-    std::vector<std::wstring> out;
-    std::wstring all = widen(s), line;
-    for (wchar_t c : all) {
-        if (c == L'\n') { out.push_back(line); line.clear(); } else line.push_back(c);
+/// A new row at the end of the page, zeroed.
+static Row *add_row(FPSettings *s, RowKind kind) {
+    if (s->rowCount == s->rowCapacity) {
+        int capacity = s->rowCapacity ? s->rowCapacity * 2 : 32;
+        Row *grown = (Row *)realloc(s->rows, sizeof(Row) * capacity);
+        if (!grown) return nullptr;
+        s->rows = grown;
+        s->rowCapacity = capacity;
     }
-    if (!line.empty() || (!all.empty() && all.back() != L'\n')) out.push_back(line);
-    return out;
+    Row *row = &s->rows[s->rowCount++];
+    memset(row, 0, sizeof(Row));
+    row->kind = kind;
+    row->lastValue = -1;
+    return row;
 }
 
 static double scale_of(HWND hwnd) { return GetDpiForWindow(hwnd) / 96.0; }
@@ -70,34 +94,34 @@ static void make_fonts(FPSettings *s) {
     LOGFONTW base = metrics.lfMessageFont;
     if (s->font) DeleteObject(s->font);
     if (s->bold) DeleteObject(s->bold);
-    if (s->small) DeleteObject(s->small);
+    if (s->quiet) DeleteObject(s->quiet);
     s->font = CreateFontIndirectW(&base);
     LOGFONTW bold = base;
     bold.lfWeight = FW_SEMIBOLD;
     bold.lfHeight = base.lfHeight * 11 / 10;
     s->bold = CreateFontIndirectW(&bold);
-    LOGFONTW small = base;
-    small.lfHeight = base.lfHeight * 9 / 10;
-    s->small = CreateFontIndirectW(&small);
+    LOGFONTW quiet = base;
+    quiet.lfHeight = base.lfHeight * 9 / 10;
+    s->quiet = CreateFontIndirectW(&quiet);
 }
 
 /// The height `text` takes in `font`, wrapped to `width` pixels.
-static int text_height(HWND hwnd, HFONT font, const std::wstring &text, int width) {
-    if (text.empty()) return 0;
+static int text_height(HWND hwnd, HFONT font, const wchar_t *text, int width) {
+    if (empty(text)) return 0;
     HDC dc = GetDC(hwnd);
     HGDIOBJ old = SelectObject(dc, font);
     RECT r = {0, 0, width, 0};
-    DrawTextW(dc, text.c_str(), (int)text.size(), &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+    DrawTextW(dc, text, -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     SelectObject(dc, old);
     ReleaseDC(hwnd, dc);
     return r.bottom - r.top;
 }
 
-static int text_width(HWND hwnd, HFONT font, const std::wstring &text) {
+static int text_width(HWND hwnd, HFONT font, const wchar_t *text) {
     HDC dc = GetDC(hwnd);
     HGDIOBJ old = SelectObject(dc, font);
     SIZE size = {};
-    GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &size);
+    GetTextExtentPoint32W(dc, text, (int)wcslen(text), &size);
     SelectObject(dc, old);
     ReleaseDC(hwnd, dc);
     return size.cx;
@@ -120,7 +144,8 @@ static void layout(FPSettings *s) {
     int controlX = right - controlWidth;
     int y = px(p, 14) - s->scroll;
     bool first = true;
-    for (Row &row : s->rows) {
+    for (int i = 0; i < s->rowCount; i++) {
+        Row &row = s->rows[i];
         switch (row.kind) {
         case kHeading: {
             if (!first) y += px(p, 16);
@@ -130,7 +155,7 @@ static void layout(FPSettings *s) {
             break;
         }
         case kNote: {
-            int h = text_height(p, s->small, row.title, right - m);
+            int h = text_height(p, s->quiet, row.title, right - m);
             place(row.label, m, y, right - m, h);
             y += h + px(p, 12);
             break;
@@ -140,7 +165,7 @@ static void layout(FPSettings *s) {
             place(row.main, m, y, right - m, h);
             y += h;
             if (row.detailLabel) {
-                int indent = px(p, 20), dh = text_height(p, s->small, row.detail, right - m - indent);
+                int indent = px(p, 20), dh = text_height(p, s->quiet, row.detail, right - m - indent);
                 place(row.detailLabel, m + indent, y, right - m - indent, dh);
                 y += dh;
             }
@@ -151,7 +176,7 @@ static void layout(FPSettings *s) {
         case kSlider:
         case kButtons: {
             int lh = text_height(p, s->font, row.title, labelWidth);
-            int dh = text_height(p, s->small, row.detail, labelWidth);
+            int dh = text_height(p, s->quiet, row.detail, labelWidth);
             place(row.label, m, y + px(p, 3), labelWidth, lh);
             place(row.detailLabel, m, y + px(p, 3) + lh + px(p, 2), labelWidth, dh);
             int leftHeight = px(p, 3) + lh + (dh ? px(p, 2) + dh : 0);
@@ -168,20 +193,19 @@ static void layout(FPSettings *s) {
                 place(row.value, right - valueWidth, y + px(p, 4), valueWidth, controlHeight - px(p, 4));
             } else {
                 // Buttons sit at the right, and a wide row of them reaches into the label column.
-                int total = 0;
-                std::vector<int> widths;
-                for (HWND b : row.buttons) {
+                int total = 0, widths[kMaxButtons];
+                for (int b = 0; b < row.buttonCount; b++) {
                     wchar_t text[256];
-                    GetWindowTextW(b, text, 256);
+                    GetWindowTextW(row.buttons[b], text, 256);
                     int w = text_width(p, s->font, text) + px(p, 28);
                     if (w < px(p, 88)) w = px(p, 88);
-                    widths.push_back(w);
+                    widths[b] = w;
                     total += w + (total ? px(p, 8) : 0);
                 }
                 int x = right - total;
-                for (size_t i = 0; i < row.buttons.size(); i++) {
-                    place(row.buttons[i], x, y, widths[i], controlHeight);
-                    x += widths[i] + px(p, 8);
+                for (int b = 0; b < row.buttonCount; b++) {
+                    place(row.buttons[b], x, y, widths[b], controlHeight);
+                    x += widths[b] + px(p, 8);
                 }
             }
             y += (leftHeight > controlHeight ? leftHeight : controlHeight) + px(p, 12);
@@ -234,23 +258,25 @@ static void layout_window(FPSettings *s) {
 
 static void apply_fonts(FPSettings *s) {
     SendMessageW(s->tabs, WM_SETFONT, (WPARAM)s->font, TRUE);
-    for (Row &row : s->rows) {
-        HFONT labelFont = row.kind == kHeading ? s->bold : row.kind == kNote ? s->small : s->font;
+    for (int i = 0; i < s->rowCount; i++) {
+        Row &row = s->rows[i];
+        HFONT labelFont = row.kind == kHeading ? s->bold : row.kind == kNote ? s->quiet : s->font;
         if (row.label) SendMessageW(row.label, WM_SETFONT, (WPARAM)labelFont, TRUE);
-        if (row.detailLabel) SendMessageW(row.detailLabel, WM_SETFONT, (WPARAM)s->small, TRUE);
+        if (row.detailLabel) SendMessageW(row.detailLabel, WM_SETFONT, (WPARAM)s->quiet, TRUE);
         if (row.main) SendMessageW(row.main, WM_SETFONT, (WPARAM)s->font, TRUE);
         if (row.value) SendMessageW(row.value, WM_SETFONT, (WPARAM)s->font, TRUE);
-        for (HWND b : row.buttons) SendMessageW(b, WM_SETFONT, (WPARAM)s->font, TRUE);
+        for (int b = 0; b < row.buttonCount; b++) SendMessageW(row.buttons[b], WM_SETFONT, (WPARAM)s->font, TRUE);
     }
 }
 
 // MARK: Window procedures
 
 static Row *row_for(FPSettings *s, HWND control, int *part) {
-    for (Row &row : s->rows) {
+    for (int i = 0; i < s->rowCount; i++) {
+        Row &row = s->rows[i];
         if (row.main == control) { *part = 0; return &row; }
-        for (size_t i = 0; i < row.buttons.size(); i++)
-            if (row.buttons[i] == control) { *part = (int)i; return &row; }
+        for (int b = 0; b < row.buttonCount; b++)
+            if (row.buttons[b] == control) { *part = b; return &row; }
     }
     return nullptr;
 }
@@ -309,8 +335,10 @@ static LRESULT CALLBACK page_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         HDC dc = (HDC)wp;
         SetBkMode(dc, TRANSPARENT);
         bool quiet = false;
-        for (Row &row : s->rows)
+        for (int i = 0; i < s->rowCount; i++) {
+            Row &row = s->rows[i];
             if ((HWND)lp == row.detailLabel || (row.kind == kNote && (HWND)lp == row.label) || (HWND)lp == row.value) quiet = true;
+        }
         SetTextColor(dc, GetSysColor(quiet ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
     }
@@ -380,7 +408,9 @@ static LRESULT CALLBACK settings_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_settings = nullptr;
         if (s->font) DeleteObject(s->font);
         if (s->bold) DeleteObject(s->bold);
-        if (s->small) DeleteObject(s->small);
+        if (s->quiet) DeleteObject(s->quiet);
+        for (int i = 0; i < s->rowCount; i++) { free(s->rows[i].title); free(s->rows[i].detail); }
+        free(s->rows);
         delete s;
         if (callbacks.closed) callbacks.closed(callbacks.context);
         return 0;
@@ -444,10 +474,11 @@ FPSettings *fp_settings_open(FPSettingsCallbacks callbacks, const char *title, c
     if (height > work.bottom - work.top) height = work.bottom - work.top;
     int x = work.left + (work.right - work.left - width) / 2, y = work.top + (work.bottom - work.top - height) / 2;
 
-    std::wstring name = widen(title);
-    s->hwnd = CreateWindowExW(WS_EX_CONTROLPARENT, kSettingsClass, name.c_str(),
+    wchar_t *name = fp_widen(title);
+    s->hwnd = CreateWindowExW(WS_EX_CONTROLPARENT, kSettingsClass, name,
                               (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX) | WS_CLIPCHILDREN, x, y, width, height,
                               NULL, NULL, instance, NULL);
+    free(name);
     if (!s->hwnd) {
         g_settings = nullptr;
         delete s;
@@ -456,13 +487,15 @@ FPSettings *fp_settings_open(FPSettingsCallbacks callbacks, const char *title, c
     make_fonts(s);
     s->tabs = CreateWindowExW(0, WC_TABCONTROLW, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP, 0, 0, 0, 0,
                               s->hwnd, NULL, instance, NULL);
-    int index = 0;
-    for (std::wstring &tab : lines(pages)) {
+    wchar_t *all = fp_widen(pages), *tabs[kMaxLines];
+    int count = split_lines(all, tabs, kMaxLines);
+    for (int i = 0; i < count; i++) {
         TCITEMW item = {};
         item.mask = TCIF_TEXT;
-        item.pszText = (wchar_t *)tab.c_str();
-        TabCtrl_InsertItem(s->tabs, index++, &item);
+        item.pszText = tabs[i];
+        TabCtrl_InsertItem(s->tabs, i, &item);
     }
+    free(all);
     s->page = CreateWindowExW(WS_EX_CONTROLPARENT, kPageClass, L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN,
                               0, 0, 0, 0, s->hwnd, NULL, instance, NULL);
     TabCtrl_SetCurSel(s->tabs, page);
@@ -490,103 +523,124 @@ void fp_settings_close(FPSettings *s) { DestroyWindow(s->hwnd); }
 void fp_settings_begin(FPSettings *s) {
     s->focusRow = s->focusPart = -1;
     HWND focus = GetFocus();
-    for (size_t i = 0; i < s->rows.size(); i++) {
+    for (int i = 0; i < s->rowCount; i++) {
         Row &row = s->rows[i];
-        if (focus && focus == row.main) { s->focusRow = (int)i; s->focusPart = 0; }
-        for (size_t b = 0; b < row.buttons.size(); b++)
-            if (focus && focus == row.buttons[b]) { s->focusRow = (int)i; s->focusPart = (int)b; }
+        if (focus && focus == row.main) { s->focusRow = i; s->focusPart = 0; }
+        for (int b = 0; b < row.buttonCount; b++)
+            if (focus && focus == row.buttons[b]) { s->focusRow = i; s->focusPart = b; }
     }
     // Hidden while it's rebuilt, so the old rows don't flash.
     SendMessageW(s->page, WM_SETREDRAW, FALSE, 0);
-    for (Row &row : s->rows) {
-        for (HWND w : {row.label, row.detailLabel, row.main, row.value}) if (w) DestroyWindow(w);
-        for (HWND b : row.buttons) DestroyWindow(b);
+    for (int i = 0; i < s->rowCount; i++) {
+        Row &row = s->rows[i];
+        HWND windows[] = {row.label, row.detailLabel, row.main, row.value};
+        for (HWND w : windows) if (w) DestroyWindow(w);
+        for (int b = 0; b < row.buttonCount; b++) DestroyWindow(row.buttons[b]);
+        free(row.title);
+        free(row.detail);
     }
-    s->rows.clear();
+    s->rowCount = 0;
 }
 
-static HWND make(FPSettings *s, const wchar_t *cls, const std::wstring &text, DWORD style, HFONT font) {
-    HWND w = CreateWindowExW(0, cls, text.c_str(), WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, s->page, NULL,
+static HWND make(FPSettings *s, const wchar_t *cls, const wchar_t *text, DWORD style, HFONT font) {
+    HWND w = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, s->page, NULL,
                              GetModuleHandleW(NULL), NULL);
     SendMessageW(w, WM_SETFONT, (WPARAM)font, FALSE);
     return w;
 }
 
-static HWND label(FPSettings *s, const std::wstring &text, HFONT font) {
-    return text.empty() ? nullptr : make(s, L"STATIC", text, SS_LEFT | SS_NOPREFIX, font);
+static HWND label(FPSettings *s, const wchar_t *text, HFONT font) {
+    return empty(text) ? nullptr : make(s, L"STATIC", text, SS_LEFT | SS_NOPREFIX, font);
 }
 
-/// Win32 buttons and checkboxes read `&` as a keyboard shortcut. Doubled, it shows as itself.
-static std::wstring literal(const std::wstring &text) {
-    std::wstring out;
-    for (wchar_t c : text) { out.push_back(c); if (c == L'&') out.push_back(L'&'); }
-    return out;
+/// A button or checkbox showing `text`. Win32 reads `&` in their titles as a keyboard shortcut, so each is
+/// doubled to show as itself.
+static HWND literal_button(FPSettings *s, const wchar_t *text, DWORD style) {
+    size_t n = wcslen(text);
+    wchar_t *doubled = (wchar_t *)malloc(sizeof(wchar_t) * (n * 2 + 1));
+    size_t j = 0;
+    for (size_t i = 0; i < n; i++) {
+        doubled[j++] = text[i];
+        if (text[i] == L'&') doubled[j++] = L'&';
+    }
+    doubled[j] = 0;
+    HWND w = make(s, L"BUTTON", doubled, style | WS_TABSTOP, s->font);
+    free(doubled);
+    return w;
 }
 
 void fp_settings_heading(FPSettings *s, const char *text) {
-    Row row{kHeading};
-    row.title = widen(text);
-    row.label = label(s, row.title, s->bold);
-    s->rows.push_back(row);
+    Row *row = add_row(s, kHeading);
+    if (!row) return;
+    row->title = fp_widen(text);
+    row->label = label(s, row->title, s->bold);
 }
 
 void fp_settings_note(FPSettings *s, const char *text) {
-    Row row{kNote};
-    row.title = widen(text);
-    row.label = label(s, row.title, s->small);
-    s->rows.push_back(row);
+    Row *row = add_row(s, kNote);
+    if (!row) return;
+    row->title = fp_widen(text);
+    row->label = label(s, row->title, s->quiet);
 }
 
 /// A row's label and the sentence under it. The label goes first, so screen readers name the control after it.
-static Row titled(FPSettings *s, RowKind kind, int32_t control, const char *title, const char *detail) {
-    Row row{kind};
-    row.control = control;
-    row.title = widen(title);
-    row.detail = widen(detail);
-    row.label = label(s, row.title, s->font);
-    row.detailLabel = label(s, row.detail, s->small);
+static Row *titled(FPSettings *s, RowKind kind, int32_t control, const char *title, const char *detail) {
+    Row *row = add_row(s, kind);
+    if (!row) return nullptr;
+    row->control = control;
+    row->title = fp_widen(title);
+    row->detail = fp_widen(detail);
+    row->label = label(s, row->title, s->font);
+    row->detailLabel = label(s, row->detail, s->quiet);
     return row;
 }
 
 void fp_settings_checkbox(FPSettings *s, int32_t control, const char *title, const char *detail, int32_t checked) {
-    Row row{kCheckbox};
-    row.control = control;
-    row.title = widen(title);
-    row.detail = widen(detail);
-    row.main = make(s, L"BUTTON", literal(row.title), BS_AUTOCHECKBOX | BS_MULTILINE | BS_TOP | WS_TABSTOP, s->font);
-    row.detailLabel = label(s, row.detail, s->small);
-    Button_SetCheck(row.main, checked ? BST_CHECKED : BST_UNCHECKED);
-    row.lastValue = checked ? 1 : 0;
-    s->rows.push_back(row);
+    Row *row = add_row(s, kCheckbox);
+    if (!row) return;
+    row->control = control;
+    row->title = fp_widen(title);
+    row->detail = fp_widen(detail);
+    row->main = literal_button(s, row->title, BS_AUTOCHECKBOX | BS_MULTILINE | BS_TOP);
+    row->detailLabel = label(s, row->detail, s->quiet);
+    Button_SetCheck(row->main, checked ? BST_CHECKED : BST_UNCHECKED);
+    row->lastValue = checked ? 1 : 0;
 }
 
 void fp_settings_choice(FPSettings *s, int32_t control, const char *title, const char *detail, const char *options,
                         int32_t selected) {
-    Row row = titled(s, kChoice, control, title, detail);
-    row.main = make(s, WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, s->font);
-    for (std::wstring &option : lines(options)) SendMessageW(row.main, CB_ADDSTRING, 0, (LPARAM)option.c_str());
-    SendMessageW(row.main, CB_SETCURSEL, (WPARAM)selected, 0);
-    row.lastValue = selected;
-    s->rows.push_back(row);
+    Row *row = titled(s, kChoice, control, title, detail);
+    if (!row) return;
+    row->main = make(s, WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, s->font);
+    wchar_t *all = fp_widen(options), *items[kMaxLines];
+    int count = split_lines(all, items, kMaxLines);
+    for (int i = 0; i < count; i++) SendMessageW(row->main, CB_ADDSTRING, 0, (LPARAM)items[i]);
+    free(all);
+    SendMessageW(row->main, CB_SETCURSEL, (WPARAM)selected, 0);
+    row->lastValue = selected;
 }
 
 void fp_settings_slider(FPSettings *s, int32_t control, const char *title, const char *detail, int32_t steps,
                         int32_t step, const char *valueText) {
-    Row row = titled(s, kSlider, control, title, detail);
-    row.main = make(s, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | TBS_BOTH | WS_TABSTOP, s->font);
-    SendMessageW(row.main, TBM_SETRANGE, FALSE, MAKELPARAM(0, steps));
-    SendMessageW(row.main, TBM_SETPAGESIZE, 0, (LPARAM)(steps / 10 > 0 ? steps / 10 : 1));
-    SendMessageW(row.main, TBM_SETPOS, TRUE, (LPARAM)step);
-    row.value = make(s, L"STATIC", widen(valueText), SS_RIGHT | SS_NOPREFIX, s->font);
-    row.lastValue = step;
-    s->rows.push_back(row);
+    Row *row = titled(s, kSlider, control, title, detail);
+    if (!row) return;
+    row->main = make(s, TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | TBS_BOTH | WS_TABSTOP, s->font);
+    SendMessageW(row->main, TBM_SETRANGE, FALSE, MAKELPARAM(0, steps));
+    SendMessageW(row->main, TBM_SETPAGESIZE, 0, (LPARAM)(steps / 10 > 0 ? steps / 10 : 1));
+    SendMessageW(row->main, TBM_SETPOS, TRUE, (LPARAM)step);
+    wchar_t *text = fp_widen(valueText);
+    row->value = make(s, L"STATIC", text, SS_RIGHT | SS_NOPREFIX, s->font);
+    free(text);
+    row->lastValue = step;
 }
 
 void fp_settings_buttons(FPSettings *s, int32_t control, const char *title, const char *detail, const char *buttons) {
-    Row row = titled(s, kButtons, control, title, detail);
-    for (std::wstring &text : lines(buttons))
-        row.buttons.push_back(make(s, L"BUTTON", literal(text), BS_PUSHBUTTON | WS_TABSTOP, s->font));
-    s->rows.push_back(row);
+    Row *row = titled(s, kButtons, control, title, detail);
+    if (!row) return;
+    wchar_t *all = fp_widen(buttons), *titles[kMaxButtons];
+    row->buttonCount = split_lines(all, titles, kMaxButtons);
+    for (int b = 0; b < row->buttonCount; b++) row->buttons[b] = literal_button(s, titles[b], BS_PUSHBUTTON);
+    free(all);
 }
 
 void fp_settings_end(FPSettings *s) {
@@ -595,16 +649,17 @@ void fp_settings_end(FPSettings *s) {
     SendMessageW(s->page, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(s->page, NULL, NULL, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
     // The focus goes back to the control that had it, when that row is still there.
-    if (s->focusRow >= 0 && s->focusRow < (int)s->rows.size()) {
+    if (s->focusRow >= 0 && s->focusRow < s->rowCount) {
         Row &row = s->rows[s->focusRow];
-        HWND target = row.kind == kButtons ? (s->focusPart < (int)row.buttons.size() ? row.buttons[s->focusPart] : nullptr)
+        HWND target = row.kind == kButtons ? (s->focusPart < row.buttonCount ? row.buttons[s->focusPart] : nullptr)
                                            : row.main;
         if (target) SetFocus(target);
     }
 }
 
 void fp_settings_set(FPSettings *s, int32_t control, int32_t value, const char *text) {
-    for (Row &row : s->rows) {
+    for (int i = 0; i < s->rowCount; i++) {
+        Row &row = s->rows[i];
         if (row.control != control) continue;
         row.lastValue = value;
         switch (row.kind) {
@@ -617,7 +672,11 @@ void fp_settings_set(FPSettings *s, int32_t control, int32_t value, const char *
         case kSlider:
             // Not while the user drags it: the thumb would fight the pointer.
             if (GetCapture() != row.main) SendMessageW(row.main, TBM_SETPOS, TRUE, (LPARAM)value);
-            if (text) SetWindowTextW(row.value, widen(text).c_str());
+            if (text) {
+                wchar_t *w = fp_widen(text);
+                SetWindowTextW(row.value, w);
+                free(w);
+            }
             break;
         default:
             break;
