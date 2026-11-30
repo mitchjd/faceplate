@@ -214,16 +214,10 @@ func icon(size: Int = 1024, light: Bool = false, backed: Bool = false) -> CGImag
     }
 }
 
-/// "FACEPLATE" on the floor in cyan, with a few top dots white like peak caps and trail marks staggered
-/// across it. The letters stay mostly one color, so the word reads at a glance.
+/// "FACEPLATE" on the floor, all in cyan so every letter reads on any background, with red trail marks
+/// staggered across it.
 func wordmarkMatrix() -> Matrix {
     var m = Matrix.text("FACEPLATE")
-    // A fixed roll picks which of the top row's dots turn white.
-    let top = m.rows - 1
-    for x in 0..<m.columns where m[x, top] == .lit {
-        let roll = (UInt64(x + 7) &* 0x9E37_79B9_7F4A_7C15) >> 59
-        if roll % 3 != 0, roll % 4 == 1 { m[x, top] = .peak }
-    }
     // In the gap after each letter, at heights that step about like a bass trail.
     let gaps = (0..<m.columns).filter { x in (0..<m.rows).allSatisfy { m[x, $0] == .ghost } }
     let heights = [2, 4, 1, 5, 3, 6, 2, 4]
