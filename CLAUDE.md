@@ -13,7 +13,8 @@ feature is designed to be shared first.
 - CI (`.github/workflows/build.yml`) builds, tests and packs both apps on every push to any branch and on every
   pull request. The repo is public, so standard runners are free. On Windows CI also runs
   `scripts/smoke-windows.ps1`: the packed app runs with only Windows' own folders on PATH, and its screenshots
-  (one playing an effect, one with the tray menu open) and reports are in the `windows-smoke` artifact.
+  (one playing an effect, one after importing the example theme file, one with the tray menu open and one with
+  the settings window open) and reports are in the `windows-smoke` artifact.
   `gh run download <id> -n windows-smoke` fetches them. The runner has no sound device, so audio capture fails there.
 - `scripts/stats.sh` shows downloads per release file, stars and the last 14 days of traffic, and appends a dated
   line to `build/stats.csv`, since GitHub keeps traffic for 14 days only.
@@ -74,9 +75,17 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   style stays as designed: platforms draw `drawnLayout` and analyze with `drawnSpectrumStyle`. Bands narrower
   than an FFT bin interpolate between bins, so bass bands don't move in pairs.
 - **Settings window.** The menu bar keeps the everyday options (`SettingsLayout.trayMenu`). Everything else is in
-  the settings window. Both are drawn from `SettingsLayout` in FaceplateCore, so Windows shows the same settings in the
-  same order with its own controls. Open a page directly with `open build/Faceplate.app --args -openSettings effects`
-  (quit the app first, or the arguments are ignored).
+  the settings window. Both are drawn from `SettingsLayout.pages(for:)` in FaceplateCore, so Windows shows the same
+  settings in the same order with its own controls. The pages take the config because they list what the user
+  imported. Open a page directly with `open build/Faceplate.app --args -openSettings effects` (quit the app first,
+  or the arguments are ignored), or `Faceplate.exe -openSettings effects`. Windows' window is Win32 controls in
+  `settings.cpp`, laid out from rows `SettingsWindow.swift` describes; it rebuilds a page only when its rows change,
+  and otherwise just updates values, so a dragged slider isn't rebuilt under the pointer.
+- **Shared files.** Themes, display styles and scene pictures import from JSON (`FaceplateFile`, format in
+  `docs/themes/README.md`). Every field falls back to Head Unit's and is clamped, so no file can make the deck
+  unreadable or slow. Imported themes and styles live on `DeckConfig`, pictures in `EffectSettings`, and the platforms
+  only supply the open and save dialogs. Both apps take `-importFile <path>` (it changes saved settings), and
+  `-playEffect` plays an imported picture by name.
 - **Text is effects drawn in segments.** The clock, track titles and the logo intro are `EffectKind`s that carry
   their text (`ActiveEffect.text`), drawn with `SegmentFont`'s 5×7 dots as lit cells, so no renderer changed.
   They hide the bars while they play and switch afterglow off, which smears moving letters. The scheduler owns
@@ -93,12 +102,11 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - On the Mac, Size › Resize… outlines the deck and takes clicks even when it's click-through, so its edges can
   be dragged. Windows already resizes from its edges but has no such mode for a click-through deck yet. It would
   need the C layer to draw an outline and to stop being click-through while the mode is on.
-- Windows has no settings window yet: the tray menu shows every `SettingsLayout` page as a submenu, with
-  sliders as lists of steps (`SettingControl.menuSteps`).
+- Windows' settings window follows the light theme only, and is checked only by CI's smoke screenshot so far.
 - The Windows app is checked only by CI's smoke test so far. Audio capture, per-app capture, click-through
   (layered window plus DirectComposition) and DPI changes across monitors still need a real PC.
 - Track titles on Windows are checked only by CI compiling them. The smoke report says whether a track plays.
-- Roadmap: theme, effect and style import; a Windows settings window.
+- Roadmap: Resize… on Windows for a click-through deck.
 
 ## Architecture: shared core, thin platform layers
 

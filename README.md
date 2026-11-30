@@ -15,9 +15,8 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 
 ## Where it's at
 
-- **macOS:** working day to day. [Download it](#download) or build it yourself.
-- **Windows:** new. It shares the Mac app's core (audio analysis, effects, themes, settings, and what every frame shows), so the display is the same. Settings live in the tray icon's menu for now, instead of a settings window.
-- **Next up:** importing your own themes and a Windows settings window. See [What's next](#whats-next).
+- **macOS and Windows:** [download it](#download) or build it yourself. Both apps share one core (audio analysis, effects, themes, settings, and what every frame shows), so the display and the settings are the same on both.
+- **Next up:** Resize… on Windows. See [What's next](#whats-next).
 
 ## Features
 
@@ -113,7 +112,7 @@ The settings window has five pages:
 | Page | What's on it |
 | --- | --- |
 | **General** | Listen To, Always on Top, Click Through, opacity, size, orientation, Open at Login and frame rate. |
-| **Display** | The theme, the background, frequency labels, the bass trail, side meters, the clock and track titles. |
+| **Display** | The theme, the background, frequency labels, the bass trail, side meters, the clock and track titles, and importing and exporting themes. |
 | **Look** | Sliders for glow, afterglow and scanlines. Each theme keeps its own. |
 | **Effects** | How often random effects play (or Off) and whether they follow the music, which styles and scene pictures, demo mode, the intros and power-off animation, and Play Now. |
 | **Menu Bar** | A plain icon, live bars while the deck is hidden (the default), or live bars all the time, and how wide the live bars are. |
@@ -121,7 +120,7 @@ The settings window has five pages:
 Checkboxes in the menu stay open when you click them, so you can change several things at once.
 
 **On Windows**, Faceplate lives in the notification area by the clock. Click its icon, or right-click the deck,
-for the same menu. Under **Settings** is every page above as a submenu, and the sliders become lists of steps.
+for the same menu, and choose **Settings…** for the settings window, with the same pages.
 If the icon is hidden, click the arrow by the clock to find it.
 Running `Faceplate.exe` again while it's running brings back a hidden deck.
 
@@ -140,18 +139,16 @@ Faceplate analyzes audio on your Mac as it plays, turning it into bar heights. I
 ## Known limitations
 
 - **Safari and some other apps can't be picked on their own yet.** Safari, Raycast and other apps built on Apple's WebKit play sound through a shared system process, so Faceplate can't tell them apart. Choose **All System Audio** to see them. Chrome, Spotify, Music and most other apps work fine.
-- **Windows has no settings window yet.** Every setting is in the tray icon's menu instead.
 - **Track titles on a Mac come only from Music and Spotify.** Since macOS 15.4, other apps can't read what the system says is playing, and only those two players announce their tracks to other apps.
 - **Rebuilding asks for permission again.** If you build Faceplate from source more than once, macOS treats each build as a new app and asks for audio access again.
 
 ## What's next
 
-- **Import your own themes, effects and display styles.** Themes, styles and the look are already stored as plain data, ready for sharing.
-- **A settings window on Windows**, drawn from the same pages as the Mac's.
+- **Resize… on Windows**, so a click-through deck's edges can be dragged, as they can on the Mac.
 
 ## Contributing
 
-Ideas, bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Faceplate is a Swift package built so a Windows version can share most of it:
+Ideas, bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Faceplate is a Swift package whose Mac and Windows apps share most of their code:
 
 - **FaceplateCore** holds everything both platforms share: settings, themes, audio analysis, effects, and what each frame of the display shows.
 - **FaceplateAudioMac** captures the audio.
