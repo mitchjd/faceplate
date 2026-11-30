@@ -23,9 +23,10 @@ trap restore EXIT
 
 # setup_deck <theme name> <background 0|1> <glow> <frame rate 30|60> <labels 0|1>
 setup_deck() {
-  python3 -I - $OUT "$@" <<'PY'
+  python3 -I - $OUT "$@" "${DECK_EXTRA:-}" <<'PY'
 import sys, plistlib, json
 out, theme, bg, glow, fps, labels = sys.argv[1], sys.argv[2], sys.argv[3] == "1", float(sys.argv[4]), int(sys.argv[5]), sys.argv[6] == "1"
+extra = sys.argv[7] if len(sys.argv) > 7 else ""
 p = plistlib.load(open(f"{out}/user.plist", "rb")); s = json.loads(p["settings"]); k = s["decks"][0]
 spec = next(e for e in k["layout"] if "spectrum" in e["element"])["element"]
 h = 0.13
@@ -36,6 +37,9 @@ k.update({"orientation": "up", "frame": {"x": 300, "y": 400, "width": 600, "heig
           "source": {"system": {}}, "opacity": 1, "theme": {"name": theme}, "frameRate": fps, "deckHidden": False,
           "lookAdjustments": {theme: {"glow": glow, "afterglow": 1, "scanlines": 1}}, "menuBarDisplay": "icon"})
 k["effects"]["enabled"] = False
+k["effects"]["powerOn"] = False
+# DECK_EXTRA='{"showSideMeters": true}' sets any other deck field for this run.
+k.update(json.loads(extra or "{}"))
 p["settings"] = json.dumps(s).encode(); plistlib.dump(p, open(f"{out}/test.plist", "wb"))
 PY
   defaults import $DOMAIN $OUT/test.plist

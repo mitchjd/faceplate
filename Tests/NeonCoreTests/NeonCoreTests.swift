@@ -114,7 +114,7 @@ func runScheduler(_ s: inout EffectScheduler, seconds: Double) -> [ActiveEffect]
 }
 
 func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
-    (0..<bands).filter { b in (0..<rows).contains { r in EffectPattern.accent(e, band: b, row: r, bands: bands, rows: rows) > 0 } }
+    (0..<bands).filter { b in (0..<rows).contains { r in EffectPattern.accent(e, band: b, row: r, bands: bands, rows: rows) != .off } }
 }
 
 @Test func waveAndScanTravelLeftToRightOrReversed() {
@@ -182,7 +182,7 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
     let band = 16, bands = 32, rows = 20
     let heights = stride(from: 0.0, through: 1.0, by: 0.005).map { p in
         let e = ActiveEffect(kind: .wave, progress: p, reversed: false, seed: 1)
-        return (0..<rows).last { EffectPattern.accent(e, band: band, row: $0, bands: bands, rows: rows) > 0 }.map { $0 + 1 } ?? 0
+        return (0..<rows).last { EffectPattern.accent(e, band: band, row: $0, bands: bands, rows: rows) != .off }.map { $0 + 1 } ?? 0
     }
     var crests = 0
     var rising = false
@@ -309,14 +309,17 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
     }
 }
 
-private func frame(level: Float, peak: Float, bands: Int = 32) -> SpectrumFrame {
-    SpectrumFrame(levels: Array(repeating: level, count: bands), peaks: Array(repeating: peak, count: bands))
+private func frame(level: Float, peak: Float, trail: Float = 0, bands: Int = 32) -> SpectrumFrame {
+    SpectrumFrame(levels: Array(repeating: level, count: bands), peaks: Array(repeating: peak, count: bands),
+                  trail: Array(repeating: trail, count: bands))
 }
+
+private let background = DeckOptions(background: true, trail: false, sideMeters: false)
 
 @Test func cellGridLightsLevelsAndPeakCapsInTheThemeColors() {
     let theme = Theme.presets[0], style = SpectrumStyle.headUnit
     var grid = CellGrid()
-    grid.update(frame(level: 0.5, peak: 0.8), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    grid.update(frame(level: 0.5, peak: 0.8), effect: nil, style: style, theme: theme, options: .plain, dt: 1.0 / 60)
     // Half of 20 rows lit plus one peak cap, in every band.
     #expect(grid.cells.count == 32 * 11)
     #expect(grid.cells.filter { $0.color == theme.lit }.count == 32 * 10)
@@ -327,12 +330,12 @@ private func frame(level: Float, peak: Float, bands: Int = 32) -> SpectrumFrame 
 @Test func switchedOffSegmentsFadeOverTheAfterglowThenDisappear() {
     let theme = Theme.presets[0], style = SpectrumStyle.headUnit
     var grid = CellGrid()
-    grid.update(frame(level: 1, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
-    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    grid.update(frame(level: 1, peak: 0), effect: nil, style: style, theme: theme, options: .plain, dt: 1.0 / 60)
+    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, options: .plain, dt: 1.0 / 60)
     #expect(grid.cells.count == 32 * 20)
     #expect(grid.cells.allSatisfy { $0.color.a < 1 && $0.color.a > 0.5 })
     for _ in 0..<60 {
-        grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+        grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, options: .plain, dt: 1.0 / 60)
     }
     #expect(grid.cells.isEmpty)
 }
@@ -340,17 +343,21 @@ private func frame(level: Float, peak: Float, bands: Int = 32) -> SpectrumFrame 
 @Test func theUnlitGridShowsOnlyWithTheBackground() {
     let theme = Theme.presets[0], style = SpectrumStyle.headUnit
     var grid = CellGrid()
-    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, options: .plain, dt: 1.0 / 60)
     #expect(grid.cells.isEmpty)
-    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, showGhost: true, dt: 1.0 / 60)
-    #expect(grid.cells.count == 32 * 20 && grid.cells.allSatisfy { $0.color == theme.ghost })
+    grid.update(frame(level: 0, peak: 0), effect: nil, style: style, theme: theme, options: background, dt: 1.0 / 60)
+    #expect(grid.cells.count == 32 * 20)
+    // The grid is the theme's ghost color, full strength at the front and fading toward the back.
+    let front = grid.cells.filter { $0.v0 < 0.05 }, back = grid.cells.filter { $0.v1 > 0.95 }
+    #expect(front.allSatisfy { $0.color == theme.ghost })
+    #expect(back.allSatisfy { $0.color.a < theme.ghost.a * 0.7 && $0.color.r == theme.ghost.r })
 }
 
 @Test func effectCellsTakeTheAccentColorsOverTheAudio() {
     let theme = Theme.presets[0], style = SpectrumStyle.headUnit
     var grid = CellGrid()
     let scan = ActiveEffect(kind: .scan, progress: 0.4, reversed: false, seed: 1)
-    grid.update(frame(level: 1, peak: 0), effect: scan, style: style, theme: theme, showGhost: false, dt: 1.0 / 60)
+    grid.update(frame(level: 1, peak: 0), effect: scan, style: style, theme: theme, options: .plain, dt: 1.0 / 60)
     let accents = Set(theme.accents)
     #expect(grid.cells.contains { accents.contains($0.color) })
     #expect(grid.cells.contains { $0.color == theme.lit })
@@ -361,7 +368,7 @@ private func frame(level: Float, peak: Float, bands: Int = 32) -> SpectrumFrame 
     config.orientation = .right
     var scene = DeckScene()
     let update = { (scene: inout DeckScene) in
-        scene.update(layout: config.layout, orientation: config.orientation, theme: config.displayTheme, showGhost: false,
+        scene.update(layout: config.layout, orientation: config.orientation, theme: config.displayTheme, options: .plain,
                      frame: frame(level: 0, peak: 0), effect: nil, dt: 1.0 / 60)
     }
     update(&scene)
@@ -387,4 +394,184 @@ private func frame(level: Float, peak: Float, bands: Int = 32) -> SpectrumFrame 
             #expect(portable.contains(module), "\(file.lastPathComponent) imports \(module)")
         }
     }
+}
+
+// MARK: After the DPX-990MD: cuts, the bass trail, the purple grid, power-on, scenes, side meters
+
+let silence = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
+
+@Test func whenTheMusicCutsPeakCapsHoldThenBlinkOutAndBarsCollapseFast() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let hit = band(containing: 1000, .headUnit)
+    let top = run(&a, sine(1000), seconds: 1).peaks[hit]
+    let style = SpectrumStyle.headUnit
+    // Bars empty faster than their usual decay.
+    let collapsed = run(&a, silence, seconds: 1 / style.cutDecayPerSecond + 0.05)
+    #expect(a.inCut)
+    #expect(collapsed.levels.allSatisfy { $0 == 0 })
+    // Past the usual hold time a cap would be falling. After a cut it is either still in place or gone.
+    let later = run(&a, silence, seconds: style.peakHold + 0.1 - (1 / style.cutDecayPerSecond + 0.05))
+    #expect(later.peaks[hit] == top || later.peaks[hit] == 0)
+    let gone = run(&a, silence, seconds: style.cutPeakHold)
+    #expect(gone.peaks.allSatisfy { $0 == 0 })
+    // Music coming back ends the cut.
+    _ = run(&a, sine(1000), seconds: 0.2)
+    #expect(!a.inCut)
+}
+
+@Test func aFadeOutIsNotACut() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    _ = run(&a, sine(1000), seconds: 1)
+    // 60 dB down over 3 seconds, then silence.
+    let steps = Int(3 / dt)
+    for i in 0..<steps {
+        let amplitude = Float(pow(10, -3 * Double(i) / Double(steps)))
+        _ = a.process(sine(1000, amplitude: amplitude), dt: dt)
+    }
+    _ = run(&a, silence, seconds: 0.3)
+    #expect(!a.inCut)
+}
+
+/// A bass note that pulses between loud and 30 dB down, like a kick drum.
+func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame {
+    let loud = sine(60), soft = sine(60, amplitude: 0.03)
+    var frame = SpectrumFrame.silent(bands: a.style.bands)
+    for i in 0..<Int(seconds / dt) { frame = a.process((i / 9) % 2 == 0 ? loud : soft, dt: dt) }
+    return frame
+}
+
+@Test func theBassTrailStepsRightAtASteadyPaceAndKeepsItsHeight() {
+    var a = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    let step = SpectrumStyle.headUnit.trailStep
+    // A pulsing bass leaves marks high on the kicks and low between them.
+    let before = pulsingBass(&a, seconds: 3).trail
+    #expect(before.contains { $0 > 0.8 })
+    #expect(before.contains { $0 > 0.05 && $0 < 0.5 })
+    // The marks move right one band per step and keep their height, even once the music stops.
+    let after = run(&a, silence, seconds: step * 10.5).trail
+    let shifts = [10, 11].filter { s in (0..<20).allSatisfy { abs(after[$0 + s] - before[$0]) < 0.001 } }
+    #expect(shifts.count == 1, "trail before: \(before)\nafter: \(after)")
+    // Silence enters as empty marks, and the last mark scrolls off the right edge.
+    let gone = run(&a, silence, seconds: step * Double(SpectrumStyle.headUnit.bands + 2))
+    #expect(gone.trail.allSatisfy { $0 == 0 })
+}
+
+@Test func aSteadyDroneOrTrebleLeavesNoTrail() {
+    var drone = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    #expect(run(&drone, sine(60), seconds: 6).trail.allSatisfy { $0 < 0.05 })
+    var treble = SpectrumAnalyzer(style: .headUnit, sampleRate: rate)
+    #expect(run(&treble, sine(8000), seconds: 3).trail.allSatisfy { $0 < 0.05 })
+}
+
+@Test func trailMarksDrawOneSegmentOverTheBarsOnlyWhenSwitchedOn() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    let options = DeckOptions(background: false, trail: true, sideMeters: false)
+    grid.update(frame(level: 0.5, peak: 0.8, trail: 0.3), effect: nil, style: style, theme: theme, options: options, dt: dt)
+    // Each mark replaces one segment of its bar, at its own height. The peak caps stay.
+    let marks = grid.cells.filter { $0.color == theme.trail }
+    #expect(marks.count == 32)
+    #expect(marks.allSatisfy { $0.v0 > 0.3 && $0.v0 < 0.35 })
+    #expect(grid.cells.filter { $0.color == theme.peak }.count == 32)
+    #expect(grid.cells.filter { $0.color == theme.lit }.count == 32 * 9)
+    // An empty mark draws nothing, and the switch turns marks off.
+    grid = CellGrid()
+    grid.update(frame(level: 0.5, peak: 0, trail: 0.01), effect: nil, style: style, theme: theme, options: options, dt: dt)
+    #expect(!grid.cells.contains { $0.color == theme.trail })
+    grid = CellGrid()
+    grid.update(frame(level: 0.5, peak: 0, trail: 0.3), effect: nil, style: style, theme: theme, options: .plain, dt: dt)
+    #expect(!grid.cells.contains { $0.color == theme.trail })
+}
+
+@Test func everyPresetKeepsItsUnlitGridBelowTheLitThreshold() {
+    // Renderers treat alpha 0.3 and up as lit and give it a hot centre.
+    #expect(Theme.presets.allSatisfy { $0.ghost.a > 0 && $0.ghost.a < 0.3 })
+    #expect(Theme.presets.allSatisfy { $0.meter.count == 3 })
+}
+
+@Test func howOftenHasAnOffChoice() {
+    var s = EffectSettings.default
+    #expect(s.schedule == .occasional)
+    s.schedule = nil
+    #expect(!s.enabled && s.schedule == nil)
+    // Picking a frequency turns effects back on, so there is no second switch to forget.
+    s.schedule = .often
+    #expect(s.enabled && s.frequency == .often)
+}
+
+@Test func powerOnPlaysAtLaunchAndOnSourceChangeUnlessSwitchedOff() {
+    var s = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: []), seed: 1)
+    s.handle(.launched)
+    #expect(s.step(dt: dt)?.kind == .powerOn)
+    var off = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .rare, kinds: [], powerOn: false), seed: 1)
+    off.handle(.sourceChanged)
+    #expect(off.step(dt: dt) == nil)
+}
+
+@Test func powerOnStepsThroughItsColorsAndEndsClear() {
+    func inks(at p: Double) -> Set<EffectInk> {
+        let e = ActiveEffect(kind: .powerOn, progress: p, reversed: false, seed: 1)
+        return Set((0..<32).flatMap { b in (0..<20).map { r in EffectPattern.accent(e, band: b, row: r, bands: 32, rows: 20) } })
+    }
+    #expect(inks(at: 0.1) == [.off, .trail])
+    #expect(inks(at: 0.45) == [.off, .lit])
+    #expect(inks(at: 0.6) == [.lit, .trail])
+    #expect(inks(at: 0.8).isSuperset(of: [.off, .accent1, .lit, .trail]))
+    #expect(inks(at: 0.95) == [.off])
+}
+
+@Test func scenePicturesSitBehindTheBarsAtTheBackOfTheFloor() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    let scene = ActiveEffect(kind: .skyline, progress: 0.5, reversed: false, seed: 1)
+    grid.update(frame(level: 0.5, peak: 0), effect: scene, style: style, theme: theme, options: .plain, dt: dt)
+    // The bars keep their color. The picture fills in around them, never in the front rows.
+    #expect(grid.cells.filter { $0.color == theme.lit }.count == 32 * 10)
+    let picture = grid.cells.filter { $0.color == theme.trail }
+    #expect(!picture.isEmpty)
+    #expect(picture.allSatisfy { Double($0.v0) >= ScenePicture.start - 0.05 })
+    // Every scene lights something midway and nothing at its very start.
+    for kind in EffectKind.scenes {
+        #expect(!litColumns(ActiveEffect(kind: kind, progress: 0.5, reversed: false, seed: 1)).isEmpty, "\(kind)")
+        #expect(litColumns(ActiveEffect(kind: kind, progress: 0, reversed: false, seed: 1)).isEmpty, "\(kind)")
+    }
+    #expect(!EffectSettings.default.kinds.contains { EffectKind.scenes.contains($0) })
+}
+
+@Test func sideMetersMakeRoomAndClimbThroughTheirColors() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    var grid = CellGrid()
+    let options = DeckOptions(background: false, trail: false, sideMeters: true)
+    grid.update(frame(level: 1, peak: 0), effect: nil, style: style, theme: theme, options: options, dt: dt)
+    let meters = grid.cells.filter { $0.u1 <= Float(SideMeters.width) + 0.001 || $0.u0 >= 1 - Float(SideMeters.width) - 0.001 }
+    #expect(meters.count == 2 * 20)
+    #expect(Set(meters.map(\.color)) == Set(theme.meter))
+    // The bands move inward, clear of the meters.
+    let bars = grid.cells.filter { $0.color == theme.lit }
+    #expect(bars.count == 32 * 20)
+    #expect(bars.allSatisfy { Double($0.u0) >= SideMeters.inset && Double($0.u1) <= 1 - SideMeters.inset })
+    // Labels follow the bands.
+    var scene = DeckScene()
+    scene.update(layout: DeckConfig.default.layout, orientation: .up, theme: theme, options: options,
+                 frame: frame(level: 0, peak: 0), effect: nil, dt: dt)
+    guard case .labels(let labels) = scene.items.last?.content else { Issue.record("labels missing"); return }
+    #expect(labels.map(\.u) == FrequencyLabels.labels(for: .headUnit).map { SideMeters.squeeze($0.u, inset: SideMeters.inset) })
+}
+
+@Test func decksSavedBeforeTheseFeaturesGetTheirDefaults() throws {
+    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(DeckConfig.default)) as! [String: Any]
+    json.removeValue(forKey: "showTrail")
+    json.removeValue(forKey: "showSideMeters")
+    json["effects"] = ["enabled": false, "frequency": "often", "kinds": ["wave", "scan"]]
+    var layout = json["layout"] as! [[String: Any]]
+    var element = layout[0]["element"] as! [String: Any]
+    var spectrum = (element["spectrum"] as! [String: Any])["_0"] as! [String: Any]
+    for key in ["cutPeakHold", "cutDecayPerSecond", "trailStep"] { spectrum.removeValue(forKey: key) }
+    element["spectrum"] = ["_0": spectrum]
+    layout[0]["element"] = element
+    json["layout"] = layout
+    let deck = try JSONDecoder().decode(DeckConfig.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(deck.showTrail && !deck.showSideMeters)
+    #expect(deck.effects == EffectSettings(enabled: false, frequency: .often, kinds: [.wave, .scan], powerOn: true))
+    #expect(deck.spectrumStyle == .headUnit)
 }

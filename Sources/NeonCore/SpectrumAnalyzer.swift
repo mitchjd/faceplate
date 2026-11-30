@@ -14,6 +14,21 @@ public struct SpectrumAnalyzer {
     private var levels: [Float]
     private var peaks: [Float]
     private var peakTimers: [Double]
+    private var trail: [Float]
+    /// Time since the trail last stepped.
+    private var trailClock: Double = 0
+    /// The bass level's recent range. Bass bars sit near full height through most music, so the trail shows where
+    /// the bass is within this range: high on a kick, low between kicks.
+    private var bassLow: Float = 0, bassHigh: Float = 0
+    /// This frame's target for every band, before smoothing.
+    private var targets: [Float]
+    /// The loudest band's target, smoothed over a few tenths of a second. A cut is a fall from loud to silent
+    /// faster than this can follow.
+    private var loudness: Double = 0
+    /// Set while the music has cut out: each band's time left before its peak cap blinks out.
+    private var cutTimers: [Double]?
+    /// The music stopped suddenly and hasn't come back yet.
+    var inCut: Bool { cutTimers != nil }
     private var input: [Float]
     private var magnitudes: [Float]
     private var re: [Float]
@@ -29,6 +44,8 @@ public struct SpectrumAnalyzer {
         levels = Array(repeating: 0, count: style.bands)
         peaks = Array(repeating: 0, count: style.bands)
         peakTimers = Array(repeating: 0, count: style.bands)
+        trail = Array(repeating: 0, count: style.bands)
+        targets = Array(repeating: 0, count: style.bands)
         input = Array(repeating: 0, count: n)
         magnitudes = Array(repeating: 0, count: n / 2)
         re = Array(repeating: 0, count: n)
@@ -62,39 +79,92 @@ public struct SpectrumAnalyzer {
             input[i] = x * window[i]
         }
 
-        // Digital silence needs no FFT. The bars still fall at their normal rate.
+        // Digital silence needs no FFT.
         if silent {
-            for b in 0..<style.bands { step(band: b, target: 0, dt: dt) }
-            return SpectrumFrame(levels: levels, peaks: peaks)
+            for b in 0..<style.bands { targets[b] = 0 }
+        } else {
+            fft.magnitudes(of: input, into: &magnitudes, re: &re, im: &im)
+            // A Hann window halves a sine's amplitude and the FFT scales it by n / 2,
+            // so 4 / n makes a full-scale sine read 1.0 in its bin.
+            let scale = 4 / Float(n)
+            for b in 0..<style.bands {
+                let peakMag = magnitudes[bandBins[b]].max()! * scale
+                let db = 20 * log10(max(Double(peakMag), 1e-9))
+                targets[b] = Float(min(1, max(0, 1 - db / style.floorDB)))
+            }
         }
-        fft.magnitudes(of: input, into: &magnitudes, re: &re, im: &im)
-        // A Hann window halves a sine's amplitude and the FFT scales it by n / 2,
-        // so 4 / n makes a full-scale sine read 1.0 in its bin.
-        let scale = 4 / Float(n)
+        watchForCut(dt: dt)
+        for b in 0..<style.bands { step(band: b, target: targets[b], dt: dt) }
+        stepTrail(dt: dt)
+        return SpectrumFrame(levels: levels, peaks: peaks, trail: trail)
+    }
 
-        for b in 0..<style.bands {
-            let peakMag = magnitudes[bandBins[b]].max()! * scale
-            let db = 20 * log10(max(Double(peakMag), 1e-9))
-            let target = Float(min(1, max(0, 1 - db / style.floorDB)))
-            step(band: b, target: target, dt: dt)
+    /// Thresholds on the loudest band, 0...1. A track fading out lowers `loudness` with it, so only a sudden stop counts.
+    static let cutFrom = 0.5, cutTo = 0.1, cutEnds = 0.2
+
+    private mutating func watchForCut(dt: Double) {
+        let loudest = Double(targets.max() ?? 0)
+        if cutTimers == nil, style.cutPeakHold > 0, loudness > Self.cutFrom, loudest < Self.cutTo {
+            // Each cap gets its own delay, so they go out one by one.
+            cutTimers = (0..<style.bands).map { b in style.cutPeakHold * (0.35 + 0.65 * Self.scatter(b)) }
+        } else if cutTimers != nil, loudest > Self.cutEnds {
+            cutTimers = nil
         }
-        return SpectrumFrame(levels: levels, peaks: peaks)
+        loudness += (loudest - loudness) * (1 - exp(-dt / 0.4))
+    }
+
+    /// A fixed value in 0..<1 for each band, spread so neighbours differ.
+    static func scatter(_ band: Int) -> Double {
+        Double((UInt64(band + 1) &* 0x9E37_79B9_7F4A_7C15) >> 40) / Double(1 << 24)
     }
 
     private mutating func step(band b: Int, target: Float, dt: Double) {
+        let decay = cutTimers == nil ? style.decayPerSecond : style.cutDecayPerSecond
         if target > levels[b] {
             let k = Float(1 - exp(-dt / style.attackTime))
             levels[b] += (target - levels[b]) * k
         } else {
-            levels[b] = max(target, levels[b] - Float(style.decayPerSecond * dt))
+            levels[b] = max(target, levels[b] - Float(decay * dt))
         }
         if levels[b] >= peaks[b] {
             peaks[b] = levels[b]
             peakTimers[b] = style.peakHold
+        } else if cutTimers != nil {
+            // After a cut the cap stays put, then goes out at once.
+            cutTimers![b] -= dt
+            if cutTimers![b] <= 0 { peaks[b] = levels[b] }
         } else if peakTimers[b] > 0 {
             peakTimers[b] -= dt
         } else {
             peaks[b] = max(levels[b], peaks[b] - Float(style.peakFallPerSecond * dt))
+        }
+    }
+
+    /// Bands at the low end whose loudest level feeds the bass trail.
+    static func bassBands(of bands: Int) -> Int { max(1, bands / 10) }
+
+    /// Seconds the bass range takes to settle on a new level.
+    static let bassRangeTime = 1.5
+    /// A range narrower than this is a steady drone, which leaves no trail.
+    static let minBassRange: Float = 0.08
+
+    /// Marks keep the height they entered with and move right at a steady pace, so the trail keeps scrolling
+    /// out after the music stops.
+    private mutating func stepTrail(dt: Double) {
+        guard style.trailStep > 0, !trail.isEmpty else { return }
+        // Each edge of the range jumps to a new extreme at once, then relaxes toward the current level.
+        let bass = levels[0..<Self.bassBands(of: style.bands)].max() ?? 0
+        let relax = Float(1 - exp(-dt / Self.bassRangeTime))
+        bassHigh = bass > bassHigh ? bass : bassHigh - (bassHigh - bass) * relax
+        bassLow = bass < bassLow ? bass : bassLow + (bass - bassLow) * relax
+        let range = bassHigh - bassLow
+        let mark = range > Self.minBassRange ? (bass - bassLow) / range : 0
+
+        trailClock += dt
+        while trailClock >= style.trailStep {
+            trailClock -= style.trailStep
+            trail.removeLast()
+            trail.insert(mark, at: 0)
         }
     }
 }

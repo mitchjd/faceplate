@@ -6,6 +6,7 @@
 #   mode   window: the deck only (default)
 #          wide:   30 pt around it, to see glow past the edges
 #          alpha:  the window alone with its transparency, for edges.swift
+# DECK_EXTRA='{"showSideMeters": true}' sets other deck fields for the shot.
 # Writes build/dev/<name>.png. The first launch after a rebuild may wait on the audio permission prompt.
 source "$(dirname "$0")/_deck.sh"
 NAME=$1 THEME=${2:-Head Unit} BG=${3:-0} GLOW=${4:-1} MODE=${5:-window}

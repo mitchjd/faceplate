@@ -6,6 +6,10 @@ import NeonCore
 /// 1. A half-size copy of the scene is blurred into a wide bloom.
 /// 2. The scene, the bloom, scanlines, and (with the background on) the glass panel combine into the drawable.
 /// The pass order is the head-unit look. `Look` tunes each pass.
+///
+/// The panel is not a rectangle: it covers wherever the blurred scene has any light, which with the background on
+/// includes NeonCore's unlit grid. So it takes the floor's slanted shape and fades out softly past it.
+/// A Windows renderer draws it the same way.
 @MainActor
 final class PostProcess {
     private struct Uniforms {
@@ -58,7 +62,8 @@ final class PostProcess {
     func encode(look: Look, theme: Theme, showBackground: Bool, pointScale: Float,
                 into commandBuffer: MTLCommandBuffer, drawable pass: MTLRenderPassDescriptor) {
         guard let targets else { return }
-        if look.bloom > 0 {
+        // The panel's shape comes from the blur, so it runs with the background on even when bloom is off.
+        if look.bloom > 0 || showBackground {
             downscale.encode(commandBuffer: commandBuffer, sourceTexture: targets.scene, destinationTexture: targets.half)
             // The blur runs on the half-size copy, so its sigma is in half-size pixels.
             let sigma = max(0.5, look.bloomRadius * pointScale / 2)
@@ -113,7 +118,8 @@ final class PostProcess {
         float2 size = float2(scene.get_width(), scene.get_height());
         float2 inside = min(in.pos.xy, size - in.pos.xy);
         float edge = smoothstep(0.0, u.edgeFade, min(inside.x, inside.y));
-        float4 lit = scene.sample(s, in.uv) + bloom.sample(s, in.uv) * u.bloom * edge;
+        float4 blurred = bloom.sample(s, in.uv);
+        float4 lit = scene.sample(s, in.uv) + blurred * u.bloom * edge;
 
         // Values past 1 come from overlapping glow. Push them toward white instead of clipping the hue.
         float hot = max(max(lit.r, lit.g), lit.b);
@@ -131,13 +137,18 @@ final class PostProcess {
             return float4(lit.rgb, a);
         }
 
-        // Dark glass: a soft diagonal sheen across the top and darker edges.
+        // Dark glass behind the floor: it covers wherever the blurred scene has light, and fades out with it,
+        // so it follows the floor's shape. A soft diagonal sheen across the top and darker edges.
+        // The panel is solid well inside the window, so it needs a steeper fade than the bloom to reach the edge clear.
+        float cover = smoothstep(0.0, 0.05, blurred.a) * edge * edge;
         float3 panel = u.background.rgb;
         float2 c = in.uv - 0.5;
         float vignette = 1.0 - dot(c, c) * 1.2 * u.glass;
         float sheen = smoothstep(0.55, 0.0, in.uv.y + in.uv.x * 0.25) * 0.09 * u.glass;
         panel = panel * vignette + sheen;
-        return float4(panel * (1.0 - a) + lit.rgb, 1.0);
+        // Premultiplied: the panel covers what the lit segments leave uncovered.
+        float back = cover * (1.0 - a);
+        return float4(panel * back + lit.rgb, a + back);
     }
     """
 }

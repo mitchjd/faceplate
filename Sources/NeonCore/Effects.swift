@@ -10,6 +10,10 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     case sparkle
     /// Rings expand outward from the bottom center.
     case ripple
+    /// The start-up show: pulsing columns, the floor filling in two colors, then stripes clearing it front to back.
+    case powerOn
+    /// Scene pictures: a picture in the trail color fills the back of the floor while the bars play in front.
+    case skyline, mountains, sunset
 
     public var displayName: String {
         switch self {
@@ -17,6 +21,10 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .scan: "Scanner"
         case .sparkle: "Sparkle"
         case .ripple: "Ripple"
+        case .powerOn: "Power On"
+        case .skyline: "Skyline"
+        case .mountains: "Mountains"
+        case .sunset: "Sunset"
         }
     }
 
@@ -27,8 +35,31 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .scan: 1.6
         case .sparkle: 2.5
         case .ripple: 2.2
+        case .powerOn: 4.0
+        case .skyline, .mountains, .sunset: 7.0
         }
     }
+
+    /// The bars stay in front of a scene picture. Every other effect draws over the bars.
+    public var drawsBehindAudio: Bool { ScenePicture.of(self) != nil }
+
+    public static let sweeps: [EffectKind] = [.wave, .scan, .sparkle, .ripple]
+    public static let scenes: [EffectKind] = [.skyline, .mountains, .sunset]
+}
+
+/// The colors an effect can light a segment in.
+public enum EffectInk: Hashable, Sendable {
+    case off, accent1, accent2
+    /// The theme's bar color.
+    case lit
+    /// The theme's trail color.
+    case trail
+}
+
+/// Things that happen to a deck, which can start an effect.
+public enum DeckEvent: Sendable {
+    case launched
+    case sourceChanged
 }
 
 public enum EffectFrequency: String, Hashable, Codable, Sendable, CaseIterable {
@@ -55,14 +86,37 @@ public enum EffectFrequency: String, Hashable, Codable, Sendable, CaseIterable {
 public struct EffectSettings: Hashable, Codable, Sendable {
     public var enabled: Bool
     public var frequency: EffectFrequency
-    /// Which kinds may play. An empty set plays nothing.
+    /// Which kinds may play at random. An empty set plays nothing.
     public var kinds: Set<EffectKind>
+    /// Plays the power-on animation when the deck starts and when the audio source changes.
+    public var powerOn: Bool
 
-    public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>) {
-        (self.enabled, self.frequency, self.kinds) = (enabled, frequency, kinds)
+    public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>, powerOn: Bool = true) {
+        (self.enabled, self.frequency, self.kinds, self.powerOn) = (enabled, frequency, kinds, powerOn)
     }
 
-    public static let `default` = EffectSettings(enabled: true, frequency: .occasional, kinds: Set(EffectKind.allCases))
+    /// Scene pictures are left out until the user picks them.
+    public static let `default` = EffectSettings(enabled: true, frequency: .occasional, kinds: Set(EffectKind.sweeps))
+
+    /// How often random effects play, or nil for never. One choice, so picking a frequency also turns them on.
+    public var schedule: EffectFrequency? {
+        get { enabled ? frequency : nil }
+        set {
+            enabled = newValue != nil
+            if let newValue { frequency = newValue }
+        }
+    }
+}
+
+extension EffectSettings {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = EffectSettings.default
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
+        frequency = try c.decodeIfPresent(EffectFrequency.self, forKey: .frequency) ?? d.frequency
+        kinds = try c.decodeIfPresent(Set<EffectKind>.self, forKey: .kinds) ?? d.kinds
+        powerOn = try c.decodeIfPresent(Bool.self, forKey: .powerOn) ?? d.powerOn
+    }
 }
 
 /// One effect in progress.
@@ -119,6 +173,14 @@ public struct EffectScheduler: Sendable {
         return active
     }
 
+    /// Plays the power-on animation when the deck starts or its source changes, if the user wants it.
+    public mutating func handle(_ event: DeckEvent) {
+        switch event {
+        case .launched, .sourceChanged:
+            if settings.powerOn { start(.powerOn) }
+        }
+    }
+
     /// Starts an effect now, whether or not effects are enabled. Used by "Play Effect Now".
     public mutating func start(_ kind: EffectKind) {
         active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next())
@@ -130,9 +192,9 @@ public struct EffectScheduler: Sendable {
     }
 }
 
-/// Which cells an effect lights. Returns 0 for none, 1 for the first accent, 2 for the second.
+/// Which cells an effect lights, and in which color.
 public enum EffectPattern {
-    public static func accent(_ e: ActiveEffect, band: Int, row: Int, bands: Int, rows: Int) -> Int {
+    public static func accent(_ e: ActiveEffect, band: Int, row: Int, bands: Int, rows: Int) -> EffectInk {
         var u = (Double(band) + 0.5) / Double(bands)
         if e.reversed { u = 1 - u }
         let v = (Double(row) + 0.5) / Double(rows)
@@ -146,36 +208,130 @@ public enum EffectPattern {
             let center = -0.25 + p * 1.5
             let distance = (u - center) / 0.22
             let envelope = exp(-distance * distance)
-            guard envelope > 0.05 else { return 0 }
+            guard envelope > 0.05 else { return .off }
             let crest = sin(2 * .pi * (u * 2.5 - p * 8))
             let height = envelope * (0.55 + 0.45 * crest)
-            guard v <= height else { return 0 }
-            return v > height - rowStep ? 2 : 1
+            guard v <= height else { return .off }
+            return v > height - rowStep ? .accent2 : .accent1
         case .scan:
             let head = p * 1.3
             let behind = head - u
-            if behind >= 0, behind < 1.5 / Double(bands) { return 2 }
+            if behind >= 0, behind < 1.5 / Double(bands) { return .accent2 }
             if behind >= 0, behind < 0.25 {
                 // The trail thins out: fewer rows light the further back a column is.
-                return v < 1 - behind / 0.25 ? 1 : 0
+                return v < 1 - behind / 0.25 ? .accent1 : .off
             }
-            return 0
+            return .off
         case .sparkle:
             // Each cell rerolls 10 times over the effect. Density rises then falls.
             let tick = UInt64(p * 10)
             let density = sin(.pi * p) * 0.18
             var h = SplitMix64(seed: e.seed ^ UInt64(band) &* 0x9E37_79B1 ^ UInt64(row) &* 0x85EB_CA6B ^ tick &* 0xC2B2_AE35)
             let roll = Double(h.next() % 10_000) / 10_000
-            guard roll < density else { return 0 }
-            return roll < density / 2 ? 1 : 2
+            guard roll < density else { return .off }
+            return roll < density / 2 ? .accent1 : .accent2
         case .ripple:
             let dx = (u - 0.5) * 2, dy = v * 1.2
             let d = (dx * dx + dy * dy).squareRoot()
             let ring = p * 2.2
             let width = rowStep * 1.4
-            if abs(d - ring) < width { return 1 }
-            if abs(d - (ring - 0.45)) < width { return 2 }
-            return 0
+            if abs(d - ring) < width { return .accent1 }
+            if abs(d - (ring - 0.45)) < width { return .accent2 }
+            return .off
+        case .powerOn:
+            return powerOn(p, band: band, row: row, bands: bands, rows: rows)
+        case .skyline, .mountains, .sunset:
+            return ScenePicture.of(e.kind)!.ink(progress: p, u: u, row: row, rows: rows)
         }
     }
+
+    /// Four steps, after the head unit's loading show.
+    private static func powerOn(_ p: Double, band: Int, row: Int, bands: Int, rows: Int) -> EffectInk {
+        let v = (Double(row) + 0.5) / Double(rows)
+        switch p {
+        case ..<0.3:
+            // Every third group of columns pulses, and the lit groups step along about ten times a second.
+            let tick = Int(p * 40), group = band * 8 / max(1, bands)
+            guard (group + tick) % 3 == 0 else { return .off }
+            let height = 0.35 + 0.65 * abs(sin(Double(tick) * 1.7 + Double(group)))
+            return v < height ? .trail : .off
+        case ..<0.5:
+            // The floor fills front to back in the bar color...
+            return v < (p - 0.3) / 0.2 ? .lit : .off
+        case ..<0.68:
+            // ...then in the trail color over it.
+            return v < (p - 0.5) / 0.18 ? .trail : .lit
+        case ..<0.9:
+            // Colored stripes scroll back while the floor clears from the front.
+            let q = (p - 0.68) / 0.22
+            guard v >= q else { return .off }
+            let inks: [EffectInk] = [.accent1, .lit, .trail]
+            return inks[(row / 2 + Int(q * Double(rows))) % inks.count]
+        default:
+            return .off
+        }
+    }
+}
+
+/// A picture drawn in segments across the back of the floor. Each is a small bitmap, so new ones are data.
+public struct ScenePicture: Sendable {
+    /// Top row first. `#` lights a segment.
+    public let rows: [String]
+
+    /// The picture fills the floor from this share of its depth to the far edge.
+    static let start = 0.3
+
+    public static func of(_ kind: EffectKind) -> ScenePicture? {
+        switch kind {
+        case .skyline: skyline
+        case .mountains: mountains
+        case .sunset: sunset
+        default: nil
+        }
+    }
+
+    /// The picture rises in from the front of its area, holds, then sinks away.
+    func ink(progress p: Double, u: Double, row: Int, rows deckRows: Int) -> EffectInk {
+        let first = Int((Double(deckRows) * Self.start).rounded())
+        guard row >= first, !rows.isEmpty else { return .off }
+        let depth = (Double(row - first) + 0.5) / Double(deckRows - first)
+        guard depth < min(1, p / 0.15, (1 - p) / 0.15) else { return .off }
+        let y = min(rows.count - 1, Int((1 - depth) * Double(rows.count)))
+        let line = Array(rows[y])
+        let x = min(line.count - 1, max(0, Int(u * Double(line.count))))
+        return line[x] == "#" ? .trail : .off
+    }
+
+    static let skyline = ScenePicture(rows: [
+        "..........#.............",
+        "..........#.......#.....",
+        "...##....###......#.....",
+        "...##....###.....###..#.",
+        "#..##.##.###.##..###.##.",
+        "#.###.##.###.##.####.###",
+        "######.#######.#####.###",
+        "########################",
+    ])
+
+    static let mountains = ScenePicture(rows: [
+        "......#.................",
+        ".....###..........#.....",
+        "....#####........###....",
+        "...#######..#...#####...",
+        "..############.#######..",
+        ".######################.",
+        "########################",
+        "########################",
+    ])
+
+    static let sunset = ScenePicture(rows: [
+        ".........######.........",
+        ".......##########.......",
+        "......############......",
+        ".....##############.....",
+        "........................",
+        "....################....",
+        "........................",
+        "..####################..",
+    ])
 }

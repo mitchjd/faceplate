@@ -8,7 +8,8 @@ import NeonCore
 public final class DeckView: MTKView, MTKViewDelegate {
     public var layout: [PlacedElement] { didSet { if layout != oldValue { needsRedraw = true } } }
     public var theme: Theme { didSet { if theme != oldValue { applyBackground() } } }
-    public var showBackground = false { didSet { applyBackground() } }
+    /// The background, bass trail and side meters switches.
+    public var options = DeckOptions.plain { didSet { if options != oldValue { needsRedraw = true } } }
     public var orientation = Orientation.up { didSet { if orientation != oldValue { needsRedraw = true } } }
     /// Called once per frame with the time since the last frame, in seconds.
     public var spectrum: (Double) -> SpectrumFrame
@@ -63,7 +64,7 @@ public final class DeckView: MTKView, MTKViewDelegate {
         let now = CACurrentMediaTime()
         let dt = lastTime.map { min(0.1, now - $0) } ?? 1.0 / 60
         lastTime = now
-        scene.update(layout: layout, orientation: orientation, theme: theme, showGhost: showBackground,
+        scene.update(layout: layout, orientation: orientation, theme: theme, options: options,
                      frame: spectrum(dt), effect: effect(dt), dt: dt)
         // Settled bars in silence draw the same picture again, so skip it.
         if !needsRedraw, scene.items == shown { return }
@@ -95,7 +96,7 @@ public final class DeckView: MTKView, MTKViewDelegate {
             }
         }
         encoder.endEncoding()
-        post.encode(look: theme.look, theme: theme, showBackground: showBackground,
+        post.encode(look: theme.look, theme: theme, showBackground: options.background,
                     pointScale: Float(window?.backingScaleFactor ?? 2), into: cmd, drawable: pass)
         let semaphore = inFlight
         cmd.addCompletedHandler { _ in semaphore.signal() }
