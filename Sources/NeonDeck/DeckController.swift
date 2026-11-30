@@ -34,7 +34,8 @@ final class DeckController: NSObject, NSWindowDelegate {
         effects = EffectScheduler(settings: config.effects, seed: UInt64.random(in: .min ... .max))
         super.init()
         view.spectrum = { [weak self] dt in self?.nextFrame(dt: dt) ?? .silent(bands: 0) }
-        view.effect = { [weak self] dt in self?.effects.step(dt: dt) }
+        // The view pulls the spectrum first, so effects see this frame's beats.
+        view.effect = { [weak self] dt in self.flatMap { $0.effects.step(dt: dt, audio: $0.lastFrame) } }
 
         // A titled window gives native resize edges and rounded corners. Hiding the title bar keeps the look borderless.
         panel.titlebarAppearsTransparent = true
@@ -143,8 +144,11 @@ final class DeckController: NSObject, NSWindowDelegate {
         }
     }
 
+    private var lastFrame: SpectrumFrame?
+
     private func nextFrame(dt: Double) -> SpectrumFrame {
         let frame = feed.frame(dt: dt)
+        lastFrame = frame
         onFrame?(frame)
         return frame
     }

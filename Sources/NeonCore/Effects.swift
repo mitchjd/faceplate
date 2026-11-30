@@ -109,10 +109,13 @@ public struct EffectSettings: Hashable, Codable, Sendable {
     public var intros: Set<EffectKind>
     /// Plays the power-off animation when NeonDeck quits.
     public var powerOff: Bool
+    /// Random effects wait for a beat to start on, and a drop in the music brings one in early.
+    public var followsMusic: Bool
 
     public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>,
-                intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true) {
-        (self.enabled, self.frequency, self.kinds, self.intros, self.powerOff) = (enabled, frequency, kinds, intros, powerOff)
+                intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true, followsMusic: Bool = true) {
+        (self.enabled, self.frequency, self.kinds, self.intros) = (enabled, frequency, kinds, intros)
+        (self.powerOff, self.followsMusic) = (powerOff, followsMusic)
     }
 
     /// Scene pictures are left out until the user picks them.
@@ -140,6 +143,7 @@ extension EffectSettings {
         let powerOn = try legacy.decodeIfPresent(Bool.self, forKey: .powerOn) ?? true
         intros = try c.decodeIfPresent(Set<EffectKind>.self, forKey: .intros) ?? (powerOn ? d.intros : [])
         powerOff = try c.decodeIfPresent(Bool.self, forKey: .powerOff) ?? d.powerOff
+        followsMusic = try c.decodeIfPresent(Bool.self, forKey: .followsMusic) ?? d.followsMusic
     }
 
     private enum LegacyKeys: String, CodingKey { case powerOn }
@@ -188,8 +192,9 @@ public struct EffectScheduler: Sendable {
         untilNext = nextGap()
     }
 
-    /// Advances time and returns the effect to draw this frame, if any.
-    public mutating func step(dt: Double) -> ActiveEffect? {
+    /// Advances time and returns the effect to draw this frame, if any. `audio` is this frame's analysis,
+    /// which lets effects follow the music.
+    public mutating func step(dt: Double, audio: SpectrumFrame? = nil) -> ActiveEffect? {
         if var effect = active {
             effect.progress += dt / effect.kind.duration
             if poweredOff { effect.progress = min(1, effect.progress) }
@@ -198,11 +203,24 @@ public struct EffectScheduler: Sendable {
         }
         guard settings.enabled, !settings.kinds.isEmpty else { return nil }
         untilNext -= dt
-        if untilNext <= 0 {
+        sinceLast += dt
+        let music = settings.followsMusic ? audio.flatMap { $0.isSilent ? nil : $0 } : nil
+        if let music {
+            // A drop brings an effect in early, once at least half the usual gap has passed.
+            let dropDue = music.drop && sinceLast >= settings.frequency.meanInterval / 2
+            // A due effect waits for the next beat, but not for long.
+            let due = untilNext <= 0 && (music.beat || untilNext <= -Self.beatWait)
+            if dropDue || due { start(settings.kinds.randomElement(using: &rng)!) }
+        } else if untilNext <= 0 {
             start(settings.kinds.randomElement(using: &rng)!)
         }
         return active
     }
+
+    /// How long a due effect waits for a beat before starting anyway.
+    static let beatWait = 3.0
+    /// Time since the last effect started.
+    private var sinceLast = 0.0
 
     /// Plays an intro when the deck starts or its source changes: one of the user's picks, at random, and not
     /// the one played last time when there's a choice.
@@ -229,6 +247,7 @@ public struct EffectScheduler: Sendable {
     /// Starts an effect now, whether or not effects are enabled. Used by "Play Effect Now".
     public mutating func start(_ kind: EffectKind) {
         guard !poweredOff else { return }
+        sinceLast = 0
         active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next())
         untilNext = nextGap()
     }

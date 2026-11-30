@@ -73,6 +73,8 @@ public enum SettingsLayout {
         SettingsGroup(title: "Random Effects", items: [
             .choice(.effectSchedule, "How Often", \.effects.schedule,
                     [("Off", nil)] + EffectFrequency.allCases.map { ($0.displayName, $0) }),
+            .toggle(.followMusic, "Follow the Music", \.effects.followsMusic,
+                    detail: "Effects start on a beat, and a drop in the music can bring one in early."),
         ]),
         SettingsGroup(title: "Styles", items: EffectKind.sweeps.map(effectToggle)),
         SettingsGroup(title: "Scene Pictures", footer: "A picture appears behind the bars now and then.",
@@ -135,7 +137,7 @@ public enum SettingID: Hashable, Sendable {
     case audioSource, alwaysOnTop, clickThrough, opacity, size, orientation, openAtLogin, frameRate
     case theme, showBackground, frequencyLabels, bassTrail, sideMeters
     case glow, afterglow, scanlines, resetLook
-    case effectSchedule, effect(EffectKind), intro(EffectKind), powerOff, playEffect
+    case effectSchedule, followMusic, effect(EffectKind), intro(EffectKind), powerOff, playEffect
     case menuBarDisplay, menuBarWidth
 }
 

@@ -32,6 +32,7 @@ public struct SpectrumAnalyzer {
     private var cutTimers: [Double]?
     /// The music stopped suddenly and hasn't come back yet.
     var inCut: Bool { cutTimers != nil }
+    private var pulse = PulseDetector()
     private var input: [Float]
     private var magnitudes: [Float]
     private var re: [Float]
@@ -119,7 +120,10 @@ public struct SpectrumAnalyzer {
         watchForCut(dt: dt)
         for b in 0..<style.bands { step(band: b, target: targets[b], dt: dt) }
         stepTrail(dt: dt)
-        return SpectrumFrame(levels: levels, peaks: peaks, trail: trail)
+        let bass = targets[0..<Self.bassBands(of: style.bands)].max() ?? 0
+        let mean = targets.reduce(0, +) / Float(max(1, targets.count))
+        let (beat, drop) = pulse.step(bass: bass, loudness: mean, dt: dt)
+        return SpectrumFrame(levels: levels, peaks: peaks, trail: trail, beat: beat, drop: drop)
     }
 
     /// Thresholds on the loudest band, 0...1. A track fading out lowers `loudness` with it, so only a sudden stop counts.
@@ -189,5 +193,43 @@ public struct SpectrumAnalyzer {
             trail.removeLast()
             trail.insert(mark, at: 0)
         }
+    }
+}
+
+/// Finds beats and drops in the raw band levels, which are on a decibel scale, so a step is a ratio.
+/// A beat is the bass jumping well above where it has just been. A drop is a beat that lifts the whole mix
+/// well above its level over the last several seconds, after there was music to compare against.
+struct PulseDetector {
+    /// Bass that follows the music a beat behind, so each hit stands out from it.
+    private var bassFloor: Float = 0
+    private var sinceBeat = Double.infinity
+    private var sinceDrop = Double.infinity
+    /// The mix's level over the last fraction of a second, and over the last several seconds.
+    private var recent: Double = 0
+    private var longer: Double = 0
+    /// How long music has played without a silence, so the long level has something to compare against.
+    private var playing = 0.0
+
+    /// How far the bass must jump above its floor: about 7 dB.
+    static let beatJump: Float = 0.12
+    /// Beats closer than this are one hit: 0.25 s is 240 beats a minute.
+    static let minBeatGap = 0.25
+    static let dropLift = 0.1
+    static let minDropGap = 8.0
+    static let minPlaying = 5.0
+
+    mutating func step(bass: Float, loudness: Float, dt: Double) -> (beat: Bool, drop: Bool) {
+        sinceBeat += dt
+        sinceDrop += dt
+        let beat = bass > 0.3 && bass - bassFloor > Self.beatJump && sinceBeat >= Self.minBeatGap
+        // The floor jumps down at once and creeps up, so a held note soon stops counting as a jump.
+        bassFloor = bass < bassFloor ? bass : bassFloor + (bass - bassFloor) * Float(1 - exp(-dt / 0.12))
+        recent += (Double(loudness) - recent) * (1 - exp(-dt / 0.3))
+        playing = loudness < 0.02 ? 0 : playing + dt
+        let drop = beat && playing >= Self.minPlaying && recent - longer > Self.dropLift && sinceDrop >= Self.minDropGap
+        longer += (Double(loudness) - longer) * (1 - exp(-dt / 6))
+        if beat { sinceBeat = 0 }
+        if drop { sinceDrop = 0 }
+        return (beat, drop)
     }
 }
