@@ -235,9 +235,9 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
     var deck = DeckConfig.default
     deck.theme = Theme.presets[2]
     deck.lookAdjustment.glow = 0.5
-    deck.theme = Theme.presets[0]
+    deck.theme = Theme.presets[1]
     #expect(deck.lookAdjustment == .none)
-    #expect(deck.displayTheme == Theme.presets[0])
+    #expect(deck.displayTheme == Theme.presets[1])
     deck.theme = Theme.presets[2]
     #expect(deck.lookAdjustment.glow == 0.5)
     // Back at 100%, the theme has no tweak left over.
@@ -685,4 +685,26 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     let glow = SettingControl.menuSteps(range: 0...2, step: 0.05)
     #expect(glow.contains { abs($0 - 1) < 1e-9 })
     #expect(glow.count <= 9 && glow.last == 2)
+}
+
+@Test func headUnitGlowStartsAt70PercentAndResetReturnsThere() {
+    var deck = DeckConfig.default
+    #expect(deck.theme.name == "Head Unit")
+    #expect(deck.lookAdjustment.glow == 0.7)
+    #expect(deck.displayTheme.glow == Theme.presets[0].glow * 0.7)
+    #expect(deck.lookAdjustments.isEmpty)
+    // A saved tweak keeps its value. Moving back to the default saves nothing.
+    deck.lookAdjustment.glow = 0.6
+    #expect(deck.lookAdjustments[deck.theme.name]?.glow == 0.6)
+    deck.lookAdjustment.glow = 0.7
+    #expect(deck.lookAdjustments.isEmpty)
+    // Moving the slider to 100% is a tweak now, and is kept.
+    deck.lookAdjustment.glow = 1
+    #expect(deck.lookAdjustment.glow == 1)
+    guard case .button(let reset) = SettingsLayout.item(.resetLook)?.control else { Issue.record("no reset"); return }
+    reset(&deck)
+    #expect(deck.lookAdjustment.glow == 0.7)
+    // Other themes start at 100%.
+    deck.theme = Theme.presets[1]
+    #expect(deck.lookAdjustment == .none)
 }
