@@ -1,25 +1,25 @@
-# NeonDeck
+# Faceplate
 
-A floating car-stereo spectrum display for macOS and Windows. Both apps are Swift and share NeonCore, so every
+A floating car-stereo spectrum display for macOS and Windows. Both apps are Swift and share FaceplateCore, so every
 feature is designed to be shared first.
 
 ## Build and test
 
-- `swift run NeonCoreTests` runs the tests. `swift test` exits 0 here without running anything.
-- `scripts/bundle.sh --open` builds, signs and opens `build/NeonDeck.app`. Each rebuild makes macOS ask for
+- `swift run FaceplateCoreTests` runs the tests. `swift test` exits 0 here without running anything.
+- `scripts/bundle.sh --open` builds, signs and opens `build/Faceplate.app`. Each rebuild makes macOS ask for
   audio permission again.
-- `Package.swift` declares each host's own targets: the Mac app on macOS, `NeonWin32` and `NeonDeckWindows` on
+- `Package.swift` declares each host's own targets: the Mac app on macOS, `FaceplateWin32` and `FaceplateWindows` on
   Windows. The Windows code is never compiled on a Mac, so check it in CI.
 - CI (`.github/workflows/build.yml`) builds, tests and packs both apps on every push. On Windows it also runs
   `scripts/smoke-windows.ps1`: the packed app runs with only Windows' own folders on PATH, and its screenshots
   (one playing an effect, one with the tray menu open) and reports are in the `windows-smoke` artifact.
   `gh run download <id> -n windows-smoke` fetches them. The runner has no sound device, so audio capture fails there.
-- Releasing: push a tag such as `v0.2.0`. CI publishes `NeonDeck-v0.2.0-mac.zip` and
-  `NeonDeck-v0.2.0-windows-x64.zip` as a GitHub release. Neither app is signed by a paid certificate yet.
+- Releasing: push a tag such as `v0.2.0`. CI publishes `Faceplate-v0.2.0-mac.zip` and
+  `Faceplate-v0.2.0-windows-x64.zip` as a GitHub release. Neither app is signed by a paid certificate yet.
 
 ## Checking changes in the real app
 
-Tests cover NeonCore. For anything visible or performance-related, check the running app with `scripts/dev/`.
+Tests cover FaceplateCore. For anything visible or performance-related, check the running app with `scripts/dev/`.
 Each script saves your settings, sets up a fixed test deck with generated music, and restores the settings after.
 
 - `scripts/dev/shot.sh <name> [theme] [background 0|1] [glow] [window|wide|alpha]` saves a screenshot to
@@ -28,41 +28,51 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - `swift scripts/dev/edges.swift build/dev/<alpha shot>.png` reports glow left at the window edges. All edges
   should read about 1 or less.
 - Both scripts take `DECK_EXTRA='{"showSideMeters": true}'` to set other deck fields. They switch the power-on
-  animation off. To catch an effect, launch with `open build/NeonDeck.app --args -playEffect skyline`.
+  animation off. To catch an effect, launch with `open build/Faceplate.app --args -playEffect skyline`.
 - `scripts/dev/effect-frames.sh <effect> <seconds…>` captures the deck at each time after an effect starts, such as
   `spiral 0.3 1.2 2`. `quit` in place of an effect quits the app and catches the power-off animation, `silence` launches with no
   music for the clock, and `title` posts a Music track change for the track title.
 - `scripts/dev/demo.sh [bottom|right] [seconds] [theme]` records the deck against the edge of a made-up desktop
   (`backdrop.swift`), for the README's `docs/demo.gif`. The deck always sits on a screen edge, base against it.
 - `scripts/dev/tray.sh` records the live menu bar icon and its menu for `docs/menubar.gif`. The menu lists this
-  Mac's audio apps. `NeonDeck -openMenu <seconds>` opens the menu by itself.
+  Mac's audio apps. `Faceplate -openMenu <seconds>` opens the menu by itself.
 - `scripts/dev/bench.sh [30|60] [runs]` measures CPU. Reference on an M3 Pro: about 12–13% at 60 fps and about
   5% at 30 fps with music, and about 1% idle.
 
 ## Decisions
 
-- **Swift, not Rust.** A Rust and wgpu prototype (`../neondeck-rs`, findings in its README) drew the same look
+- **Named Faceplate, formerly NeonDeck.** NeonDeck was shared with several other projects, one of them a Windows
+  desktop-gadgets app. The first launch after the rename reads NeonDeck's settings (the Mac's
+  `local.neondeck.NeonDeck` defaults, Windows' `%APPDATA%\NeonDeck`) and saves them as Faceplate's, and Windows
+  moves a NeonDeck Open at Login entry over. The Mac can't move another app's login item. Copy describes the look
+  as inspired by 90s JDM head units, never a specific make or model.
+- **The brand is drawn from code.** `scripts/brand/make.sh` draws the icon and wordmark with the app's own 5×7
+  font on the perspective floor, into `docs/brand/`: the README's wordmark for light and dark pages,
+  `Faceplate.icns` on a plain dark rounded square (macOS 26 puts any other shape inside a grey one) and a
+  transparent `Faceplate.ico`, which `scripts/package-windows.ps1` links into the exe through `Faceplate.rc`.
+
+- **Swift, not Rust.** A Rust and wgpu prototype (`../faceplate-rs`, findings in its README) drew the same look
   but used about 17% CPU against Swift's 12% at 60 fps. Nearly all of the difference was wgpu's per-frame
-  overhead. Windows is Swift sharing NeonCore, with Direct3D drawing.
-- **The Windows platform layer is C++ behind a C header.** `NeonWin32` (`include/neonwin32.h`) holds the Win32
+  overhead. Windows is Swift sharing FaceplateCore, with Direct3D drawing.
+- **The Windows platform layer is C++ behind a C header.** `FaceplateWin32` (`include/faceplatewin32.h`) holds the Win32
   window and tray, Direct3D 11 through DirectComposition, and WASAPI. COM is far simpler from C++ than through
-  Swift's vtable imports, and `dcomp.h` is C++ only. It decides nothing: `NeonDeckWindows` (Swift) runs the
+  Swift's vtable imports, and `dcomp.h` is C++ only. It decides nothing: `FaceplateWindows` (Swift) runs the
   rules and passes `DeckScene`'s items in. Its HLSL is the Metal shaders line for line, and the blur replaces MPS.
-- **The DPX-990MD is the reference.** Key frames from a video of one running are in `build/dev/reference/`
+- **A 90s JDM head unit is the reference.** Key frames from a video of one running are in `build/dev/reference/`
   (git-ignored, so local only). The purple there is the unlit grid, not a separate backdrop. The red marks are
   the bass trail and DSP scene pictures. Trail marks step right at a steady pace and keep their height, which a
-  time-versus-position plot shows and single frames hide. Kenwood's own pictures aren't copied: ours are original.
+  time-versus-position plot shows and single frames hide. The head unit's own pictures aren't copied: ours are original.
 - **The background panel's shape comes from the renderer.** With the background on, `PostProcess` covers wherever
   the blurred scene has light, so the panel follows the floor and the unlit grid instead of filling the window.
-  NeonCore decides what lights. The Windows renderer needs the same blur-and-cover step.
+  FaceplateCore decides what lights. The Windows renderer needs the same blur-and-cover step.
 - **Bigger decks show a finer grid.** Scaling only the segments also scales their rounded corners and halos,
   which reads as blur. `GridDensity` steps the bands with the deck's length and the rows with its height (×1.25,
   ×1.5, ×2 from 1.25, 1.5 and 2 times Medium), and the trail steps faster to cross in the same time. The saved
   style stays as designed: platforms draw `drawnLayout` and analyze with `drawnSpectrumStyle`. Bands narrower
   than an FFT bin interpolate between bins, so bass bands don't move in pairs.
 - **Settings window.** The menu bar keeps the everyday options (`SettingsLayout.trayMenu`). Everything else is in
-  the settings window. Both are drawn from `SettingsLayout` in NeonCore, so Windows shows the same settings in the
-  same order with its own controls. Open a page directly with `open build/NeonDeck.app --args -openSettings effects`
+  the settings window. Both are drawn from `SettingsLayout` in FaceplateCore, so Windows shows the same settings in the
+  same order with its own controls. Open a page directly with `open build/Faceplate.app --args -openSettings effects`
   (quit the app first, or the arguments are ignored).
 - **Text is effects drawn in segments.** The clock, track titles and the logo intro are `EffectKind`s that carry
   their text (`ActiveEffect.text`), drawn with `SegmentFont`'s 5×7 dots as lit cells, so no renderer changed.
@@ -91,23 +101,23 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 
 | Module | Platform | Holds |
 | --- | --- | --- |
-| `NeonCore` | all | Settings and `DeckConfig`, themes and looks, the analyzer and FFT, effects, and `DeckScene`, which decides what every frame shows |
-| `NeonAudioMac` | macOS | Core Audio process taps |
-| `NeonRenderMetal` | macOS | Draws `DeckScene`'s items with Metal |
-| `NeonDeck` | macOS | The app shell: window, menu bar item, menus, settings storage, Open at Login |
-| `NeonWin32` | Windows | C++: the deck window and tray icon, Direct3D drawing of `DeckScene`'s items, WASAPI loopback (all audio, or one process tree) |
-| `NeonDeckWindows` | Windows | The app shell in Swift: deck controller, tray menu, settings in `%APPDATA%\NeonDeck`, Open at Login |
+| `FaceplateCore` | all | Settings and `DeckConfig`, themes and looks, the analyzer and FFT, effects, and `DeckScene`, which decides what every frame shows |
+| `FaceplateAudioMac` | macOS | Core Audio process taps |
+| `FaceplateRenderMetal` | macOS | Draws `DeckScene`'s items with Metal |
+| `Faceplate` | macOS | The app shell: window, menu bar item, menus, settings storage, Open at Login |
+| `FaceplateWin32` | Windows | C++: the deck window and tray icon, Direct3D drawing of `DeckScene`'s items, WASAPI loopback (all audio, or one process tree) |
+| `FaceplateWindows` | Windows | The app shell in Swift: deck controller, tray menu, settings in `%APPDATA%\Faceplate`, Open at Login |
 
-The boundary is `DeckScene` in NeonCore. Each frame it turns audio, effects and settings into `[DrawItem]`:
+The boundary is `DeckScene` in FaceplateCore. Each frame it turns audio, effects and settings into `[DrawItem]`:
 lit cells with their colors, and label text with positions, each in an already-rotated viewport. A renderer
 draws exactly those items and decides nothing. That's why two platforms show the same picture.
 
 ## Rules for new features
 
-1. **Put behavior in NeonCore.** Anything that decides what is shown, when, or in what color belongs there and
+1. **Put behavior in FaceplateCore.** Anything that decides what is shown, when, or in what color belongs there and
    gets a test, so both platforms get it from one implementation. This includes effects, readouts, layout,
    scheduling, presets and the shape of settings.
-2. **NeonCore imports only Foundation** (and Synchronization). The test `neonCoreImportsOnlyPortableModules`
+2. **FaceplateCore imports only Foundation** (and Synchronization). The test `faceplateCoreImportsOnlyPortableModules`
    enforces it. No AppKit, Metal, CoreAudio or Accelerate.
 3. **Draw new visuals with the existing primitives** where possible: lit cells (`DrawItem.Content.cells`),
    label text, and the post-process glow. For example, a clock is drawn as segment cells, not as a new shader.
@@ -115,7 +125,7 @@ draws exactly those items and decides nothing. That's why two platforms show the
    primitives can't express the feature, and keep it small.
 4. **Platform layers stay thin.** Audio capture, window flags, menus, the settings window, hotkeys and the
    OS's "now playing" API are per platform. Keep their logic to calling the OS and mapping the results into
-   NeonCore types. Put any rules about what to do with the results in NeonCore.
+   FaceplateCore types. Put any rules about what to do with the results in FaceplateCore.
 5. **Settings live in `DeckConfig`, and their layout lives in `SettingsLayout`.** A new setting is a field on
    `DeckConfig` plus an item in `SettingsLayout`. The menu and settings window draw the layout and only read and
    write the config, so each platform's UI is just controls bound to shared state. Only what needs the OS, such

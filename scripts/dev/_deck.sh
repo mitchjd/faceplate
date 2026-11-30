@@ -3,13 +3,13 @@
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 DEV=$ROOT/scripts/dev
 OUT=$ROOT/build/dev
-APP=$ROOT/build/NeonDeck.app
-DOMAIN=local.neondeck.NeonDeck
+APP=$ROOT/build/Faceplate.app
+DOMAIN=local.faceplate.Faceplate
 mkdir -p $OUT
 [[ -f $OUT/music.wav ]] || python3 -I $DEV/make-test-music.py $OUT/music.wav >/dev/null
 [[ -d $APP ]] || { echo "build the app first: scripts/bundle.sh"; exit 1; }
 
-quit_deck() { pkill -x NeonDeck; while pgrep -x NeonDeck >/dev/null; do sleep 0.1; done; }
+quit_deck() { pkill -x Faceplate; while pgrep -x Faceplate >/dev/null; do sleep 0.1; done; }
 quit_deck
 defaults export $DOMAIN $OUT/user.plist
 MUSIC_PID=
@@ -46,4 +46,4 @@ PY
 }
 
 play_music() { (while true; do afplay $OUT/music.wav; done) & MUSIC_PID=$!; }
-deck_window() { swift $DEV/winid.swift NeonDeck 2>/dev/null | awk '$4 >= 200' | tail -1; }
+deck_window() { swift $DEV/winid.swift Faceplate 2>/dev/null | awk '$4 >= 200' | tail -1; }

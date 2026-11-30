@@ -1,6 +1,6 @@
 // Draws Faceplate's icon and logo with CoreGraphics. Both are dot matrices on the app's perspective floor:
 // wider at the front, narrowing as it recedes. The letters use the app's own 5×7 font, so this compiles
-// together with NeonCore's SegmentText.swift. Run scripts/brand/make.sh, not this file directly.
+// together with FaceplateCore's SegmentText.swift. Run scripts/brand/make.sh, not this file directly.
 import AppKit
 import CoreGraphics
 
@@ -236,32 +236,26 @@ let wordTilt: CGFloat = 0.15
 /// Width over height for the wordmark's floor. Segments lie flat, wider than tall, like the app's.
 func wordAspect(_ m: Matrix) -> CGFloat { CGFloat(m.columns) / CGFloat(m.rows) * 1.65 }
 
-/// The README header: the icon beside the wordmark on a transparent background. On a light page the faint
-/// unlit grid would only look grey, so it's left out.
-func banner(height: Int = 360, light: Bool) -> CGImage {
+/// The wordmark alone on a transparent background, `height` px tall with a little room around it for the glow.
+/// On a light page the faint unlit grid would only look grey, so it's left out there.
+func wordmark(height: Int = 220, light: Bool) -> CGImage {
     let word = wordmarkMatrix()
-    let h = CGFloat(height), ghost: CGFloat = light ? 0 : 0.2
-    let wordHeight = h * 0.36, wordWidth = wordHeight * wordAspect(word)
-    let width = Int(h + h * 0.05 + wordWidth + h * 0.12)
-    return canvas(width, height) { ctx in
-        ctx.draw(icon(size: 1024, light: light), in: CGRect(x: 0, y: 0, width: h, height: h))
-        draw(word, in: CGRect(x: h * 1.05, y: (h - wordHeight) / 2, width: wordWidth, height: wordHeight),
-             tilt: wordTilt, gapX: 0.2, gapY: 0.3, ghost: ghost, light: light, ctx: ctx)
+    let h = CGFloat(height), pad = h * 0.12
+    let wordHeight = h - pad * 2, wordWidth = wordHeight * wordAspect(word)
+    return canvas(Int(wordWidth + pad * 2), height) { ctx in
+        draw(word, in: CGRect(x: pad, y: pad, width: wordWidth, height: wordHeight), tilt: wordTilt, gapX: 0.2,
+             gapY: 0.3, ghost: light ? 0 : 0.2, light: light, ctx: ctx)
     }
 }
 
-/// Writes the README's banners, the wordmark alone, and the icon at every size the Mac and Windows ask for.
+/// Writes the wordmark for dark and light pages, and the icon at every size the Mac and Windows ask for.
 @main
 struct Brand {
     static func main() {
         let out = CommandLine.arguments[1]
         save(icon(), "\(out)/icon-1024.png")
-        save(banner(light: false), "\(out)/banner-dark.png")
-        save(banner(light: true), "\(out)/banner-light.png")
-        let word = wordmarkMatrix(), h: CGFloat = 300
-        save(canvas(Int(h * wordAspect(word) + 80), Int(h + 80)) { ctx in
-            draw(word, in: CGRect(x: 40, y: 40, width: h * wordAspect(word), height: h), tilt: wordTilt, gapX: 0.2, gapY: 0.3, ctx: ctx)
-        }, "\(out)/wordmark.png")
+        save(wordmark(light: false), "\(out)/wordmark-dark.png")
+        save(wordmark(light: true), "\(out)/wordmark-light.png")
         for size in [16, 24, 32, 48, 64, 128, 256, 512, 1024] {
             save(icon(size: size), "\(out)/sizes/icon-\(size).png")
             save(icon(size: size, backed: true), "\(out)/mac/icon-\(size).png")

@@ -8,7 +8,7 @@ FPS=${1:-60} RUNS=${2:-2}
 setup_deck "Head Unit" 0 1 $FPS 1
 play_music
 open $APP; sleep 8
-PID=$(pgrep -x NeonDeck)
+PID=$(pgrep -x Faceplate)
 seconds() { ps -o time= -p $PID | awk -F: '{print $1 * 60 + $2}'; }
 for r in $(seq $RUNS); do
   T0=$(seconds); G=0

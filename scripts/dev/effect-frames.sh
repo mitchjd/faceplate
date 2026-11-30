@@ -12,7 +12,7 @@ setup_deck "Head Unit" 1 1 60 1
 if [[ $EFFECT == silence ]]; then open $APP; sleep 0.5
 elif [[ $EFFECT == quit || $EFFECT == title ]]; then open $APP; sleep 3; else open $APP --args -playEffect $EFFECT; sleep 0.9; fi
 WIN=(${=$(deck_window)})
-[[ $EFFECT == quit ]] && osascript -e 'tell application "NeonDeck" to quit' &
+[[ $EFFECT == quit ]] && osascript -e 'tell application "Faceplate" to quit' &
 [[ $EFFECT == title ]] && osascript -l JavaScript -e 'ObjC.import("Foundation");
   $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately(
     "com.apple.Music.playerInfo", $(), $({"Player State": "Playing", "Name": "Midnight City"}), true)' >/dev/null
