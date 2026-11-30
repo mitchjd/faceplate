@@ -150,7 +150,7 @@ Faceplate analyzes audio on your Mac as it plays, turning it into bar heights. I
 
 ## Contributing
 
-Ideas, bug reports and pull requests are welcome. Faceplate is a Swift package built so a Windows version can share most of it:
+Ideas, bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Faceplate is a Swift package built so a Windows version can share most of it:
 
 - **FaceplateCore** holds everything both platforms share: settings, themes, audio analysis, effects, and what each frame of the display shows.
 - **FaceplateAudioMac** captures the audio.
@@ -174,4 +174,4 @@ For debugging audio capture, `swift run FaceplateProbe list` shows which apps ar
 
 ## License
 
-No license has been chosen yet.
+Faceplate is released under the [MIT license](LICENSE).

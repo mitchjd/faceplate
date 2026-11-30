@@ -17,6 +17,8 @@ feature is designed to be shared first.
   `scripts/smoke-windows.ps1`: the packed app runs with only Windows' own folders on PATH, and its screenshots
   (one playing an effect, one with the tray menu open) and reports are in the `windows-smoke` artifact.
   `gh run download <id> -n windows-smoke` fetches them. The runner has no sound device, so audio capture fails there.
+- `scripts/stats.sh` shows downloads per release file, stars and the last 14 days of traffic, and appends a dated
+  line to `build/stats.csv`, since GitHub keeps traffic for 14 days only.
 - Releasing: push a tag such as `v0.2.0`. CI publishes `Faceplate-v0.2.0-mac.zip` and
   `Faceplate-v0.2.0-windows-x64.zip` as a GitHub release. Neither app is signed by a paid certificate yet.
 
