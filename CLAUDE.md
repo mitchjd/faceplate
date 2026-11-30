@@ -30,7 +30,8 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - Both scripts take `DECK_EXTRA='{"showSideMeters": true}'` to set other deck fields. They switch the power-on
   animation off. To catch an effect, launch with `open build/NeonDeck.app --args -playEffect skyline`.
 - `scripts/dev/effect-frames.sh <effect> <seconds…>` captures the deck at each time after an effect starts, such as
-  `spiral 0.3 1.2 2`. `quit` in place of an effect quits the app and catches the power-off animation.
+  `spiral 0.3 1.2 2`. `quit` in place of an effect quits the app and catches the power-off animation, `silence` launches with no
+  music for the clock, and `title` posts a Music track change for the track title.
 - `scripts/dev/demo.sh [bottom|right] [seconds] [theme]` records the deck against the edge of a made-up desktop
   (`backdrop.swift`), for the README's `docs/demo.gif`. The deck always sits on a screen edge, base against it.
 - `scripts/dev/tray.sh` records the live menu bar icon and its menu for `docs/menubar.gif`. The menu lists this
