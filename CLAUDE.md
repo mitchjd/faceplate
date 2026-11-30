@@ -34,6 +34,7 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   music for the clock, and `title` posts a Music track change for the track title.
 - `scripts/dev/demo.sh [bottom|right] [seconds] [theme]` records the deck against the edge of a made-up desktop
   (`backdrop.swift`), for the README's `docs/demo.gif`. The deck always sits on a screen edge, base against it.
+- `scripts/dev/settings-shot.sh [page]` screenshots a settings page for the README's `docs/settings.png`.
 - `scripts/dev/tray.sh` records the live menu bar icon and its menu for `docs/menubar.gif`. The menu lists this
   Mac's audio apps. `Faceplate -openMenu <seconds>` opens the menu by itself.
 - `scripts/dev/bench.sh [30|60] [runs]` measures CPU. Reference on an M3 Pro: about 12–13% at 60 fps and about
