@@ -1,11 +1,27 @@
 name: Build
 
-# Every push builds and tests both apps. A tag such as v0.2.0 also publishes them as a GitHub release.
+# Kept lean, because the repo is private and Actions bills Windows minutes at 2x and macOS at 10x:
+# - A push to main builds, tests and smoke-tests the Windows app, unless it only touches docs or dev scripts.
+#   The Mac app builds and tests locally, so it isn't built per push.
+# - A tag such as v0.2.0 builds both apps and publishes them as a GitHub release.
+# - Feature branches don't build on push. Run this by hand to check one: gh workflow run build.yml --ref <branch>
+#   (add -f mac=true to build the Mac app too).
+# A newer push cancels the run still going for the same branch. Releases are never cancelled.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", "scripts/dev/**", "scripts/brand/**", "prototypes/**"]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Build the Mac app too
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   windows:
@@ -35,6 +51,7 @@ jobs:
           path: build/smoke*
 
   mac:
+    if: github.ref_type == 'tag' || inputs.mac
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
