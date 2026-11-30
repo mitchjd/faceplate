@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var quitting = false
 }
+let nowPlaying = NowPlayingWatcher { deck.trackChanged($0) }
 let appDelegate = AppDelegate()
 app.delegate = appDelegate
 // Start once the window and menu bar item are on screen. The tap itself is made off the main thread,

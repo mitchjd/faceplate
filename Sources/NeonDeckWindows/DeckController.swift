@@ -149,6 +149,19 @@ final class DeckController {
     /// For screenshots of the menu: opens it after `seconds`, at the mouse pointer.
     func openMenu(after seconds: Double) { menuAt = nw_now() + seconds }
 
+    /// Asks the C layer what's playing about once a second. A new title scrolls across if it's from what the
+    /// deck listens to; NeonCore ignores the same title again.
+    private func checkNowPlaying() {
+        guard nw_now() - lastNowPlaying >= 1 else { return }
+        lastNowPlaying = nw_now()
+        var title = [CChar](repeating: 0, count: 512), app = [CChar](repeating: 0, count: 260)
+        guard nw_now_playing(&title, Int32(title.count), &app, Int32(app.count)) != 0 else { return }
+        let track = NowPlaying(title: String(cString: title), player: String(cString: app))
+        if track.matches(config.source) { effects.handle(.trackChanged(track.title)) }
+    }
+
+    private var lastNowPlaying = 0.0
+
     private func tick(dt: Double) {
         if let quitAt, nw_now() >= quitAt.deadline {
             self.quitAt = nil
@@ -163,12 +176,14 @@ final class DeckController {
             let f = nw_deck_frame(deck)
             smoke.done(["frames drawn: \(framesDrawn)", "status: \(statusText)",
                         "window: \(f.x), \(f.y), \(f.width) x \(f.height) at scale \(nw_deck_scale(deck))",
-                        "audio apps: \(AudioApp.running().map(\.name))"])
+                        "audio apps: \(AudioApp.running().map(\.name))",
+                        "now playing: \(nw_now_playing(nil, 0, nil, 0) != 0 ? "a track" : "nothing")"])
         }
         let dt = min(0.1, dt)
         let frame = config.needsAudio ? feed.frame(dt: dt) : .silent(bands: 0)
         if config.menuBarShowsBars { tray.show(frame, theme: config.displayTheme, width: config.menuBarWidth, on: deck) }
         guard !config.deckHidden else { return }
+        checkNowPlaying()
         let theme = config.displayTheme
         scene.update(layout: layout, orientation: config.orientation, theme: theme, options: config.options,
                      frame: frame, effect: effects.step(dt: dt, audio: frame), dt: dt)

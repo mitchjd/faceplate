@@ -155,6 +155,11 @@ final class DeckController: NSObject, NSWindowDelegate {
 
     func playEffect(_ kind: EffectKind) { effects.start(kind) }
 
+    /// A player started a track. Its title scrolls across if it's from what the deck listens to.
+    func trackChanged(_ track: NowPlaying) {
+        if track.matches(config.source) { effects.handle(.trackChanged(track.title)) }
+    }
+
     /// Plays the power-off animation, then calls `done`. Calls it at once when there's nothing to show.
     func powerOff(then done: @escaping @MainActor () -> Void) {
         let wait = config.deckHidden ? 0 : effects.powerOff()
