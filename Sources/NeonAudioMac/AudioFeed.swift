@@ -47,6 +47,8 @@ public final class AudioFeed {
     /// Releases the tap. It stays released, even as apps start and stop playing, until the next `select`.
     public func stop() {
         stopped = true
+        generation += 1
+        pending = nil
         capture = nil
         target = nil
         state = .idle
@@ -83,22 +85,55 @@ public final class AudioFeed {
         case .system: .system
         case .app(let objects): .processes(objects)
         }
-        guard want != target || capture == nil else {
-            state = wantState
+        guard want != target || (capture == nil && pending == nil) else {
+            if pending == nil { state = wantState }
             return
         }
+        guard want != pending else { return }
+        // Creating a tap blocks while macOS shows its audio permission prompt, which on first launch and after
+        // every rebuild of the ad-hoc signed app waits for the user. Build it off the main thread, so the deck
+        // keeps drawing meanwhile. A newer request while one is pending wins: the stale tap is dropped.
         capture = nil
-        do {
-            let next = try TapCapture(want, into: ring)
+        target = nil
+        pending = want
+        generation += 1
+        let generation = generation, ring = ring
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result<Box<TapCapture>, any Error> { Box(try TapCapture(want, into: ring)) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.finish(result, for: want, generation: generation, state: wantState) }
+            }
+        }
+    }
+
+    /// The tap being created, if any.
+    private var pending: TapTarget?
+    private var generation = 0
+
+    private func finish(_ result: Result<Box<TapCapture>, any Error>, for want: TapTarget, generation: Int, state wantState: State) {
+        guard generation == self.generation else { return }
+        pending = nil
+        guard !stopped else { return }
+        switch result {
+        case .success(let box):
+            let next = box.value
             if next.sampleRate != analyzer.sampleRate {
                 analyzer = SpectrumAnalyzer(style: analyzer.style, sampleRate: next.sampleRate)
             }
             capture = next
             target = want
             state = wantState
-        } catch {
-            target = nil
+            // The app may have come or gone while the tap was being made.
+            reconcile()
+        case .failure(let error):
+            // The next change to the process list, or the next `select`, tries again.
             state = .failed(String(describing: error))
         }
     }
+}
+
+/// Carries a tap from the queue that made it to the main actor. Nothing else touches it in between.
+private final class Box<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
 }
