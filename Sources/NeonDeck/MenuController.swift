@@ -115,7 +115,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             menu.addItem(ToggleItem(title ?? "Open at Login", on: LoginItem.isEnabled) { LoginItem.toggle() })
         case .playEffect:
             let sub = NSMenu()
-            for kind in EffectKind.allCases {
+            for kind in EffectKind.playable {
                 sub.addItem(ActionItem(kind.displayName) { [deck] in deck.playEffect(kind) })
             }
             menu.addItem(submenu(title ?? "Play Now", sub))

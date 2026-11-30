@@ -129,7 +129,7 @@ func litColumns(_ e: ActiveEffect, bands: Int = 32, rows: Int = 20) -> [Int] {
 }
 
 @Test func everyEffectKindLightsCellsMidway() {
-    for kind in EffectKind.allCases {
+    for kind in EffectKind.playable {
         #expect(!litColumns(ActiveEffect(kind: kind, progress: 0.5, reversed: false, seed: 42)).isEmpty, "\(kind)")
     }
 }
@@ -907,4 +907,105 @@ func kicks(_ a: inout SpectrumAnalyzer, seconds: Double, period: Double = 0.5, n
     var offStart: Double?
     for i in 0..<Int(40 / dt) where off.step(dt: dt, audio: music()) != nil { offStart = Double(i) * dt; break }
     #expect(offStart == plain)
+}
+
+// MARK: Text, the clock and demo mode
+
+@Test func theSegmentFontSpellsInDotsAndSkipsWhatItLacks() {
+    let a = SegmentFont.columns("A")
+    #expect(a.count == 5)
+    // A's crossbar is its fifth row: every column has a dot there.
+    #expect(a.allSatisfy { $0 & (1 << 4) != 0 })
+    // Lower case, accents and runs of spaces fold into what the font has. Unknown characters drop out.
+    #expect(SegmentFont.columns("café") == SegmentFont.columns("CAFE"))
+    #expect(SegmentFont.columns("A  B") == SegmentFont.columns("A B"))
+    #expect(SegmentFont.columns(" A ") == a)
+    #expect(SegmentFont.columns("東京").isEmpty)
+    // Letters are five dots wide with a gap. Punctuation keeps only its dots.
+    #expect(SegmentFont.columns("AB").count == 11)
+    #expect(SegmentFont.columns(":").count == 2)
+}
+
+@Test func theClockReadsInEitherStyleAndFitsAMediumDeck() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let morning = Date(timeIntervalSince1970: 9 * 3600 + 5 * 60), evening = Date(timeIntervalSince1970: 21 * 3600 + 45 * 60)
+    #expect(ClockStyle.twelveHour.text(for: morning, calendar: calendar) == "9:05")
+    #expect(ClockStyle.twelveHour.text(for: evening, calendar: calendar) == "9:45")
+    #expect(ClockStyle.twentyFourHour.text(for: morning, calendar: calendar) == "09:05")
+    #expect(ClockStyle.twentyFourHour.text(for: evening, calendar: calendar) == "21:45")
+    #expect(ClockStyle.twelveHour.text(for: Date(timeIntervalSince1970: 0), calendar: calendar) == "12:00")
+    // The widest time fits across 32 bands, centred, and lights cells.
+    #expect(SegmentFont.columns("00:00").count <= 32)
+    let e = ActiveEffect(kind: .clock, progress: 0, reversed: true, seed: 1, text: "12:45")
+    let lit = (0..<32).flatMap { b in (0..<20).compactMap { r in
+        EffectPattern.accent(e, band: b, row: r, bands: 32, rows: 20) == .off ? nil : b } }
+    #expect(lit.min()! >= 3 && lit.max()! <= 28)
+    // Reading the same whichever way effects travel.
+    let forward = ActiveEffect(kind: .clock, progress: 0, reversed: false, seed: 1, text: "12:45")
+    #expect(litColumns(forward) == litColumns(e))
+}
+
+func quiet() -> SpectrumFrame { .silent(bands: 32) }
+func playing() -> SpectrumFrame { SpectrumFrame(levels: [0.6, 0.5], peaks: [0.6, 0.5]) }
+
+@Test func theClockShowsInSilenceAndMusicEndsIt() {
+    let noon = Date(timeIntervalSince1970: 12 * 3600)
+    var s = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: [], clock: .twentyFourHour), seed: 1)
+    for _ in 0..<Int(3 / dt) { #expect(s.step(dt: dt, audio: quiet(), now: noon) == nil) }
+    for _ in 0..<Int(2 / dt) { _ = s.step(dt: dt, audio: quiet(), now: noon) }
+    let clock = s.step(dt: dt, audio: quiet(), now: noon)
+    #expect(clock?.kind == .clock && clock?.text == ClockStyle.twentyFourHour.text(for: noon))
+    // It keeps time.
+    #expect(s.step(dt: dt, audio: quiet(), now: noon + 60)?.text == ClockStyle.twentyFourHour.text(for: noon + 60))
+    #expect(s.step(dt: dt, audio: playing(), now: noon) == nil)
+    // Off, silence stays dark.
+    var off = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: [], clock: .off), seed: 1)
+    #expect(!(0..<Int(10 / dt)).contains { _ in off.step(dt: dt, audio: quiet()) != nil })
+}
+
+@Test func demoModeCyclesEffectsWithTheClockBetweenUntilTheMusicReturns() {
+    let settings = EffectSettings(enabled: false, frequency: .rare, kinds: [], clock: .twelveHour, demo: .halfMinute)
+    var s = EffectScheduler(settings: settings, seed: 5)
+    var kinds: [EffectKind] = []
+    var last: EffectKind?
+    for _ in 0..<Int(120 / dt) {
+        let kind = s.step(dt: dt, audio: quiet())?.kind
+        if let kind, kind != last { kinds.append(kind) }
+        last = kind
+    }
+    // The clock first, then effects in turn, each followed by the clock.
+    #expect(kinds.first == .clock)
+    let shows = kinds.filter { $0 != .clock }
+    #expect(shows.count >= 6)
+    #expect(Set(shows).isSubset(of: Set(EffectKind.demo)))
+    #expect(zip(shows, shows.dropFirst()).allSatisfy { $0 != $1 })
+    #expect(zip(kinds, kinds.dropFirst()).allSatisfy { $0 == .clock || $1 == .clock })
+    // Music cuts the show short.
+    while s.step(dt: dt, audio: quiet())?.kind == .clock {}
+    #expect(s.step(dt: dt, audio: playing()) == nil)
+}
+
+@Test func aNewTrackTitleScrollsOnceAfterTheCurrentEffect() {
+    var s = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: []), seed: 1)
+    s.start(.scan)
+    s.handle(.trackChanged("Midnight City"))
+    #expect(s.step(dt: dt, audio: playing())?.kind == .scan)
+    while s.step(dt: dt, audio: playing())?.kind == .scan {}
+    let title = s.active
+    #expect(title?.kind == .title && title?.text == "Midnight City")
+    // Longer titles take longer to cross.
+    #expect(title!.duration > ActiveEffect(kind: .title, progress: 0, reversed: false, seed: 1, text: "Hi").duration)
+    // It scrolls in from the right and out past the left.
+    let early = litColumns(ActiveEffect(kind: .title, progress: 0.05, reversed: false, seed: 1, text: "Midnight City"))
+    let late = litColumns(ActiveEffect(kind: .title, progress: 0.95, reversed: false, seed: 1, text: "Midnight City"))
+    #expect(early.min()! > 20 && late.max()! < 12)
+    // The same title again, or one the font can't draw, shows nothing. Switched off, none show.
+    _ = runScheduler(&s, seconds: 20)
+    s.handle(.trackChanged("Midnight City"))
+    s.handle(.trackChanged("東京"))
+    #expect(s.step(dt: dt, audio: playing()) == nil)
+    var off = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: [], trackTitles: false), seed: 1)
+    off.handle(.trackChanged("Midnight City"))
+    #expect(off.step(dt: dt, audio: playing()) == nil)
 }

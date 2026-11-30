@@ -17,6 +17,12 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     /// The goodbye: the floor flashes, folds to one line across the middle, and that shrinks to a point.
     /// It hides the bars while it plays.
     case powerOff
+    /// "NEONDECK" scrolls across the floor in dot-matrix letters, hiding the bars as it passes.
+    case logo
+    /// The time, while nothing plays. It hides the bars and lasts until the music returns.
+    case clock
+    /// A new track's title scrolls across once, hiding the bars.
+    case title
     /// Scene pictures: a picture in the trail color fills the back of the floor while the bars play in front.
     case skyline, mountains, sunset
 
@@ -29,6 +35,9 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .powerOn: "Power On"
         case .spiral: "Spiral"
         case .powerOff: "Power Off"
+        case .logo: "Logo"
+        case .clock: "Clock"
+        case .title: "Track Title"
         case .skyline: "Skyline"
         case .mountains: "Mountains"
         case .sunset: "Sunset"
@@ -45,6 +54,10 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .powerOn: 4.0
         case .spiral: 2.8
         case .powerOff: 1.1
+        case .logo: SegmentText.scrollTime(columns: SegmentText.logo.count)
+        case .clock: .infinity
+        // Each title sets its own, from its length.
+        case .title: SegmentText.scrollTime(columns: 0)
         case .skyline, .mountains, .sunset: 7.0
         }
     }
@@ -53,12 +66,20 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     public var drawsBehindAudio: Bool { ScenePicture.of(self) != nil }
 
     /// Cells the effect leaves dark show nothing, not the bars underneath.
-    public var hidesAudio: Bool { self == .powerOff }
+    public var hidesAudio: Bool { [.powerOff, .logo, .clock, .title].contains(self) }
+
+    /// Text in segments. Segments switch off at once while it plays: afterglow would smear moving letters.
+    public var isText: Bool { [.logo, .clock, .title].contains(self) }
+
+    /// The ones "Play Now" offers. The clock and track titles need text the deck supplies.
+    public static let playable: [EffectKind] = allCases.filter { $0 != .clock && $0 != .title }
 
     public static let sweeps: [EffectKind] = [.wave, .scan, .sparkle, .ripple]
     /// One of these, picked at random, plays when the deck starts and when its source changes.
-    public static let intros: [EffectKind] = [.powerOn, .spiral]
+    public static let intros: [EffectKind] = [.powerOn, .spiral, .logo]
     public static let scenes: [EffectKind] = [.skyline, .mountains, .sunset]
+    /// What demo mode cycles through.
+    public static let demo: [EffectKind] = sweeps + scenes + intros
 }
 
 /// The colors an effect can light a segment in.
@@ -76,6 +97,8 @@ public enum EffectInk: Hashable, Sendable {
 public enum DeckEvent: Sendable {
     case launched
     case sourceChanged
+    /// The player started a new track, with this title.
+    case trackChanged(String)
 }
 
 public enum EffectFrequency: String, Hashable, Codable, Sendable, CaseIterable {
@@ -111,11 +134,18 @@ public struct EffectSettings: Hashable, Codable, Sendable {
     public var powerOff: Bool
     /// Random effects wait for a beat to start on, and a drop in the music brings one in early.
     public var followsMusic: Bool
+    /// The clock that shows while nothing plays.
+    public var clock: ClockStyle
+    /// A new track's title scrolls across the deck.
+    public var trackTitles: Bool
+    /// After this long in silence, the deck cycles through its effects.
+    public var demo: DemoDelay
 
     public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>,
-                intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true, followsMusic: Bool = true) {
+                intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true, followsMusic: Bool = true,
+                clock: ClockStyle = .systemDefault, trackTitles: Bool = true, demo: DemoDelay = .off) {
         (self.enabled, self.frequency, self.kinds, self.intros) = (enabled, frequency, kinds, intros)
-        (self.powerOff, self.followsMusic) = (powerOff, followsMusic)
+        (self.powerOff, self.followsMusic, self.clock, self.trackTitles, self.demo) = (powerOff, followsMusic, clock, trackTitles, demo)
     }
 
     /// Scene pictures are left out until the user picks them.
@@ -144,6 +174,9 @@ extension EffectSettings {
         intros = try c.decodeIfPresent(Set<EffectKind>.self, forKey: .intros) ?? (powerOn ? d.intros : [])
         powerOff = try c.decodeIfPresent(Bool.self, forKey: .powerOff) ?? d.powerOff
         followsMusic = try c.decodeIfPresent(Bool.self, forKey: .followsMusic) ?? d.followsMusic
+        clock = try c.decodeIfPresent(ClockStyle.self, forKey: .clock) ?? d.clock
+        trackTitles = try c.decodeIfPresent(Bool.self, forKey: .trackTitles) ?? d.trackTitles
+        demo = try c.decodeIfPresent(DemoDelay.self, forKey: .demo) ?? d.demo
     }
 
     private enum LegacyKeys: String, CodingKey { case powerOn }
@@ -158,6 +191,18 @@ public struct ActiveEffect: Hashable, Sendable {
     public var reversed: Bool
     /// Fixes the random choices, such as which cells sparkle, for the whole effect.
     public var seed: UInt64
+    /// What a clock or title shows.
+    public private(set) var text: String?
+    /// `text` in the segment font, worked out once.
+    public private(set) var columns: [UInt8]
+    /// Seconds from start to finish. A title's depends on its length.
+    public let duration: Double
+
+    public init(kind: EffectKind, progress: Double, reversed: Bool, seed: UInt64, text: String? = nil) {
+        (self.kind, self.progress, self.reversed, self.seed, self.text) = (kind, progress, reversed, seed, text)
+        columns = text.map(SegmentFont.columns) ?? []
+        duration = kind == .title ? SegmentText.scrollTime(columns: columns.count) : kind.duration
+    }
 }
 
 /// A small seeded generator, so tests can replay exact sequences.
@@ -193,15 +238,20 @@ public struct EffectScheduler: Sendable {
     }
 
     /// Advances time and returns the effect to draw this frame, if any. `audio` is this frame's analysis,
-    /// which lets effects follow the music.
-    public mutating func step(dt: Double, audio: SpectrumFrame? = nil) -> ActiveEffect? {
-        if var effect = active {
-            effect.progress += dt / effect.kind.duration
-            if poweredOff { effect.progress = min(1, effect.progress) }
-            active = effect.progress < 1 || poweredOff ? effect : nil
+    /// which lets effects follow the music and the clock show in silence. `now` sets the clock.
+    public mutating func step(dt: Double, audio: SpectrumFrame? = nil, now: Date = Date()) -> ActiveEffect? {
+        let silent = audio?.isSilent ?? false
+        silentFor = silent ? silentFor + dt : 0
+        // Music ends the clock and demo mode at once.
+        if !silent, idleShow { active = nil }
+        advance(dt: dt, now: now)
+        if let title = pendingTitle, active == nil || idleShow {
+            pendingTitle = nil
+            begin(.title, text: title)
             return active
         }
-        guard settings.enabled, !settings.kinds.isEmpty else { return nil }
+        if silent { stepIdle(dt: dt, now: now) }
+        guard active == nil, settings.enabled, !settings.kinds.isEmpty else { return active }
         untilNext -= dt
         sinceLast += dt
         let music = settings.followsMusic ? audio.flatMap { $0.isSilent ? nil : $0 } : nil
@@ -216,6 +266,51 @@ public struct EffectScheduler: Sendable {
         }
         return active
     }
+
+    private mutating func advance(dt: Double, now: Date) {
+        guard var effect = active else { return }
+        if effect.kind == .clock {
+            let text = settings.clock.text(for: now)
+            if settings.clock == .off { active = nil } else if text != effect.text { begin(.clock, text: text) }
+            return
+        }
+        effect.progress += dt / effect.duration
+        if poweredOff { effect.progress = min(1, effect.progress) }
+        active = effect.progress < 1 || poweredOff ? effect : nil
+    }
+
+    /// In silence: the clock, and once demo mode is due, an effect now and then with the clock between.
+    private mutating func stepIdle(dt: Double, now: Date) {
+        untilDemo -= dt
+        guard active == nil || active?.kind == .clock else { return }
+        if let delay = settings.demo.seconds, silentFor >= delay, untilDemo <= 0 {
+            var choices = EffectKind.demo
+            if let lastDemo { choices.removeAll { $0 == lastDemo } }
+            let pick = choices.randomElement(using: &rng)!
+            lastDemo = pick
+            begin(pick)
+            untilDemo = pick.duration + (settings.clock == .off ? Self.demoPause : Self.demoClockTime)
+        } else if active == nil, settings.clock != .off, silentFor >= Self.clockAfter {
+            begin(.clock, text: settings.clock.text(for: now))
+        }
+    }
+
+    /// Seconds of silence before the clock shows.
+    static let clockAfter = 4.0
+    /// In demo mode, the gap between effects: the clock shows this long, or with no clock the deck rests briefly.
+    static let demoClockTime = 6.0, demoPause = 1.5
+    private var silentFor = 0.0
+    private var untilDemo = 0.0
+    private var lastDemo: EffectKind?
+    /// The clock or a demo effect is playing. Music ends it.
+    private var idleShow: Bool {
+        guard let active, !poweredOff else { return false }
+        return active.kind == .clock || startedIdle
+    }
+    private var startedIdle = false
+    /// A title waiting for the current effect to end.
+    private var pendingTitle: String?
+    private var lastTitle: String?
 
     /// How long a due effect waits for a beat before starting anyway.
     static let beatWait = 3.0
@@ -232,6 +327,10 @@ public struct EffectScheduler: Sendable {
             guard let pick = choices.randomElement(using: &rng) else { return }
             lastIntro = pick
             start(pick)
+        case .trackChanged(let title):
+            guard settings.trackTitles, title != lastTitle, !SegmentFont.columns(title).isEmpty else { return }
+            lastTitle = title
+            pendingTitle = title
         }
     }
 
@@ -246,10 +345,17 @@ public struct EffectScheduler: Sendable {
 
     /// Starts an effect now, whether or not effects are enabled. Used by "Play Effect Now".
     public mutating func start(_ kind: EffectKind) {
-        guard !poweredOff else { return }
+        begin(kind)
+        startedIdle = false
         sinceLast = 0
-        active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next())
         untilNext = nextGap()
+    }
+
+    /// Starts an effect without touching the random effects' timing. Effects started in silence are idle ones.
+    private mutating func begin(_ kind: EffectKind, text: String? = nil) {
+        guard !poweredOff else { return }
+        active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next(), text: text)
+        startedIdle = silentFor > 0 && kind != .title
     }
 
     private mutating func nextGap() -> Double {
@@ -309,6 +415,12 @@ public enum EffectPattern {
             return spiral(p, u: u, v: v)
         case .powerOff:
             return powerOff(p, u: u, v: v, bands: bands, rows: rows)
+        case .logo:
+            return SegmentText.ink(SegmentText.logo, progress: p, scroll: true, band: band, row: row, bands: bands, rows: rows)
+        case .title:
+            return SegmentText.ink(e.columns, progress: p, scroll: true, band: band, row: row, bands: bands, rows: rows)
+        case .clock:
+            return SegmentText.ink(e.columns, progress: p, scroll: false, band: band, row: row, bands: bands, rows: rows)
         case .skyline, .mountains, .sunset:
             return ScenePicture.of(e.kind)!.ink(progress: p, u: u, row: row, rows: rows)
         }

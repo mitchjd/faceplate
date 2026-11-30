@@ -100,7 +100,7 @@ public struct CellGrid: Sendable {
             (self.bands, self.rows) = (bands, rows)
             glow = Array(repeating: .off, count: (bands + 2) * rows)
         }
-        let fade = theme.look.afterglow > 0 ? Float(exp(-dt / theme.look.afterglow)) : 0
+        let fade = theme.look.afterglow > 0 && effect?.kind.isText != true ? Float(exp(-dt / theme.look.afterglow)) : 0
         let halfGapX = Float(style.gapX / 2), halfGapY = Float(style.gapY / 2)
         let inset = options.sideMeters ? SideMeters.inset : 0
         let squeeze = { (u: Double) in Float(SideMeters.squeeze(u, inset: inset)) }
