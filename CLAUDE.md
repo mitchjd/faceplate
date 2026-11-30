@@ -1,13 +1,21 @@
 # NeonDeck
 
-A floating car-stereo spectrum display. The Mac app ships now. A Windows app is planned, written in Swift and
-sharing NeonCore, so every feature is designed to be shared first.
+A floating car-stereo spectrum display for macOS and Windows. Both apps are Swift and share NeonCore, so every
+feature is designed to be shared first.
 
 ## Build and test
 
 - `swift run NeonCoreTests` runs the tests. `swift test` exits 0 here without running anything.
 - `scripts/bundle.sh --open` builds, signs and opens `build/NeonDeck.app`. Each rebuild makes macOS ask for
   audio permission again.
+- `Package.swift` declares each host's own targets: the Mac app on macOS, `NeonWin32` and `NeonDeckWindows` on
+  Windows. The Windows code is never compiled on a Mac, so check it in CI.
+- CI (`.github/workflows/build.yml`) builds, tests and packs both apps on every push. On Windows it also runs
+  `scripts/smoke-windows.ps1`: the packed app runs with only Windows' own folders on PATH, and its screenshots
+  (one playing an effect, one with the tray menu open) and reports are in the `windows-smoke` artifact.
+  `gh run download <id> -n windows-smoke` fetches them. The runner has no sound device, so audio capture fails there.
+- Releasing: push a tag such as `v0.2.0`. CI publishes `NeonDeck-v0.2.0-mac.zip` and
+  `NeonDeck-v0.2.0-windows-x64.zip` as a GitHub release. Neither app is signed by a paid certificate yet.
 
 ## Checking changes in the real app
 
@@ -32,7 +40,11 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 
 - **Swift, not Rust.** A Rust and wgpu prototype (`../neondeck-rs`, findings in its README) drew the same look
   but used about 17% CPU against Swift's 12% at 60 fps. Nearly all of the difference was wgpu's per-frame
-  overhead. Windows will be Swift sharing NeonCore, with Direct3D drawing.
+  overhead. Windows is Swift sharing NeonCore, with Direct3D drawing.
+- **The Windows platform layer is C++ behind a C header.** `NeonWin32` (`include/neonwin32.h`) holds the Win32
+  window and tray, Direct3D 11 through DirectComposition, and WASAPI. COM is far simpler from C++ than through
+  Swift's vtable imports, and `dcomp.h` is C++ only. It decides nothing: `NeonDeckWindows` (Swift) runs the
+  rules and passes `DeckScene`'s items in. Its HLSL is the Metal shaders line for line, and the blur replaces MPS.
 - **The DPX-990MD is the reference.** Key frames from a video of one running are in `build/dev/reference/`
   (git-ignored, so local only). The purple there is the unlit grid, not a separate backdrop. The red marks are
   the bass trail and DSP scene pictures. Trail marks step right at a steady pace and keep their height, which a
@@ -52,16 +64,22 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   thread.
 - Safari and other WebKit apps play audio through a shared WebKit process, so they can't be picked on their own.
 - The window can shift 1–3 pt between launches.
-- Roadmap: theme, effect and style import; a clock and track title; a downloadable build.
+- Windows has no settings window yet: the tray menu shows every `SettingsLayout` page as a submenu, with
+  sliders as lists of steps (`SettingControl.menuSteps`).
+- The Windows app is checked only by CI's smoke test so far. Audio capture, per-app capture, click-through
+  (layered window plus DirectComposition) and DPI changes across monitors still need a real PC.
+- Roadmap: theme, effect and style import; a clock and track title; a Windows settings window.
 
 ## Architecture: shared core, thin platform layers
 
 | Module | Platform | Holds |
 | --- | --- | --- |
 | `NeonCore` | all | Settings and `DeckConfig`, themes and looks, the analyzer and FFT, effects, and `DeckScene`, which decides what every frame shows |
-| `NeonAudioMac` | macOS | Core Audio process taps. Windows counterpart: `NeonAudioWindows` (WASAPI process loopback) |
-| `NeonRenderMetal` | macOS | Draws `DeckScene`'s items with Metal. Windows counterpart: `NeonRenderD3D` |
+| `NeonAudioMac` | macOS | Core Audio process taps |
+| `NeonRenderMetal` | macOS | Draws `DeckScene`'s items with Metal |
 | `NeonDeck` | macOS | The app shell: window, menu bar item, menus, settings storage, Open at Login |
+| `NeonWin32` | Windows | C++: the deck window and tray icon, Direct3D drawing of `DeckScene`'s items, WASAPI loopback (all audio, or one process tree) |
+| `NeonDeckWindows` | Windows | The app shell in Swift: deck controller, tray menu, settings in `%APPDATA%\NeonDeck`, Open at Login |
 
 The boundary is `DeckScene` in NeonCore. Each frame it turns audio, effects and settings into `[DrawItem]`:
 lit cells with their colors, and label text with positions, each in an already-rotated viewport. A renderer
