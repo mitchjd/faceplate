@@ -144,13 +144,15 @@ public struct CellGrid: Sendable {
                     : .off
                 guard let effect else { return audio }
                 let ink = EffectPattern.accent(effect, band: b, row: r, bands: bands, rows: rows)
-                if ink == .off || (effect.kind.drawsBehindAudio && audio.a > 0) { return audio }
+                if ink == .off { return effect.kind.hidesAudio ? .off : audio }
+                if effect.kind.drawsBehindAudio && audio.a > 0 { return audio }
                 return Self.color(of: ink, theme: theme)
             }
         }
 
         if options.sideMeters {
-            let (left, right) = SideMeters.levels(frame, bands: bands)
+            let hidden = effect?.kind.hidesAudio == true
+            let (left, right) = hidden ? (0, 0) : SideMeters.levels(frame, bands: bands)
             let w = Float(SideMeters.width)
             for (col, level, u0) in [(bands, left, Float(0)), (bands + 1, right, Float(1) - w)] {
                 let lit = Int((level * Float(rows)).rounded())
@@ -171,6 +173,7 @@ public struct CellGrid: Sendable {
         case .accent1: theme.accents.first ?? theme.peak
         case .accent2: theme.accents.last ?? theme.peak
         case .lit: theme.lit
+        case .peak: theme.peak
         case .trail: theme.trail
         }
     }

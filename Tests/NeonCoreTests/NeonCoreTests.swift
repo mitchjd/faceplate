@@ -501,13 +501,84 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     #expect(s.enabled && s.frequency == .often)
 }
 
-@Test func powerOnPlaysAtLaunchAndOnSourceChangeUnlessSwitchedOff() {
+@Test func anIntroPlaysAtLaunchAndOnSourceChangeUnlessAllAreSwitchedOff() {
     var s = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: []), seed: 1)
     s.handle(.launched)
-    #expect(s.step(dt: dt)?.kind == .powerOn)
-    var off = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .rare, kinds: [], powerOn: false), seed: 1)
+    #expect(EffectKind.intros.contains(s.step(dt: dt)!.kind))
+    var off = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .rare, kinds: [], intros: []), seed: 1)
     off.handle(.sourceChanged)
     #expect(off.step(dt: dt) == nil)
+    var one = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: [], intros: [.spiral]), seed: 1)
+    one.handle(.launched)
+    #expect(one.step(dt: dt)?.kind == .spiral)
+}
+
+@Test func introsTakeTurnsAtRandomWithoutRepeating() {
+    var s = EffectScheduler(settings: EffectSettings(enabled: false, frequency: .rare, kinds: []), seed: 7)
+    var played: [EffectKind] = []
+    for _ in 0..<12 {
+        s.handle(.sourceChanged)
+        played.append(s.step(dt: dt)!.kind)
+        while s.step(dt: 0.5) != nil {}
+    }
+    #expect(Set(played) == Set(EffectKind.intros))
+    #expect(zip(played, played.dropFirst()).allSatisfy { $0 != $1 })
+}
+
+@Test func theSpiralGrowsFromTheMiddleFillsTheFloorAndClearsFromTheMiddle() {
+    func lit(at p: Double) -> [(Int, Int)] {
+        let e = ActiveEffect(kind: .spiral, progress: p, reversed: false, seed: 1)
+        return (0..<32).flatMap { b in (0..<20).compactMap { r in
+            EffectPattern.accent(e, band: b, row: r, bands: 32, rows: 20) == .off ? nil : (b, r)
+        } }
+    }
+    let early = lit(at: 0.12), full = lit(at: 0.5), late = lit(at: 0.85)
+    #expect(!early.isEmpty && early.count < full.count)
+    // Early on only the middle lights. In the middle of the effect the arms reach every edge.
+    #expect(early.allSatisfy { abs($0.0 - 16) < 10 })
+    #expect(full.contains { $0.0 == 0 } && full.contains { $0.0 == 31 })
+    #expect(full.contains { $0.1 == 0 } && full.contains { $0.1 == 19 })
+    // Late on, the middle is clear and the edges still show.
+    #expect(!late.contains { abs($0.0 - 16) < 3 && abs($0.1 - 10) < 2 })
+    #expect(!late.isEmpty)
+    #expect(lit(at: 1).isEmpty)
+    // Arms, not a solid fill.
+    #expect(full.count < 32 * 20 * 3 / 4)
+}
+
+@Test func powerOffHidesTheBarsFoldsToALineAndStaysDark() {
+    let theme = Theme.presets[0], style = SpectrumStyle.headUnit
+    let options = DeckOptions(background: false, trail: true, sideMeters: true)
+    func cells(at p: Double) -> [LitCell] {
+        var grid = CellGrid()
+        let e = ActiveEffect(kind: .powerOff, progress: p, reversed: false, seed: 1)
+        grid.update(frame(level: 1, peak: 1), effect: e, style: style, theme: theme, options: options, dt: dt)
+        return grid.cells
+    }
+    // The flash lights every band. The side meters go dark with the bars.
+    #expect(cells(at: 0.05).count == 32 * 20)
+    let line = cells(at: 0.6)
+    #expect(!line.isEmpty && Set(line.map(\.v0)).count <= 2)
+    #expect(line.allSatisfy { $0.color == theme.peak })
+    #expect(cells(at: 0.95).isEmpty)
+
+    var s = EffectScheduler(settings: .default, seed: 1)
+    #expect(s.powerOff() == EffectKind.powerOff.duration)
+    for _ in 0..<100 { _ = s.step(dt: 0.1) }
+    // It holds its dark last frame, and nothing else starts.
+    s.start(.wave)
+    #expect(s.step(dt: dt)?.kind == .powerOff)
+    var none = EffectScheduler(settings: EffectSettings(enabled: true, frequency: .often, kinds: [], powerOff: false), seed: 1)
+    #expect(none.powerOff() == 0)
+}
+
+@Test func decksSavedWithThePowerOnSwitchKeepTheirChoice() throws {
+    for (powerOn, intros) in [(true, Set(EffectKind.intros)), (false, [])] {
+        let json = #"{"enabled": true, "frequency": "rare", "kinds": [], "powerOn": \#(powerOn)}"#
+        let settings = try JSONDecoder().decode(EffectSettings.self, from: Data(json.utf8))
+        #expect(settings.intros == intros)
+        #expect(settings.powerOff)
+    }
 }
 
 @Test func powerOnStepsThroughItsColorsAndEndsClear() {
@@ -574,7 +645,7 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     json["layout"] = layout
     let deck = try JSONDecoder().decode(DeckConfig.self, from: JSONSerialization.data(withJSONObject: json))
     #expect(deck.showTrail && !deck.showSideMeters)
-    #expect(deck.effects == EffectSettings(enabled: false, frequency: .often, kinds: [.wave, .scan], powerOn: true))
+    #expect(deck.effects == EffectSettings(enabled: false, frequency: .often, kinds: [.wave, .scan]))
     #expect(deck.spectrumStyle == .headUnit)
 }
 
