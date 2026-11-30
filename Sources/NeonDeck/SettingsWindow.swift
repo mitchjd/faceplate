@@ -190,7 +190,7 @@ private struct SettingRow: View {
         case .playEffect:
             LabeledContent {
                 Menu("Choose an Effect") {
-                    ForEach(EffectKind.allCases, id: \.self) { kind in
+                    ForEach(EffectKind.playable, id: \.self) { kind in
                         Button(kind.displayName) { model.deck.playEffect(kind) }
                     }
                 }

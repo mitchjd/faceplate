@@ -58,6 +58,12 @@ public enum SettingsLayout {
             .toggle(.sideMeters, "Side Meters", \.showSideMeters,
                     detail: "Level ladders up both sides of the floor. The left follows the lows, the right the highs."),
         ]),
+        SettingsGroup(title: "Readouts", items: [
+            .choice(.clock, "Clock", \.effects.clock, ClockStyle.allCases.map { ($0.displayName, $0) },
+                    detail: "Shows the time in segments while nothing plays."),
+            .toggle(.trackTitles, "Track Titles", \.effects.trackTitles,
+                    detail: "Scrolls each new track's title across the deck, from players that share what's playing."),
+        ]),
     ])
 
     static let look = SettingsPage(id: .look, title: "Look", groups: [
@@ -81,6 +87,10 @@ public enum SettingsLayout {
                       items: EffectKind.scenes.map(effectToggle)),
         SettingsGroup(title: "Intro", footer: "One of these plays at random when NeonDeck starts and when you change what it listens to.",
                       items: EffectKind.intros.map(introToggle)),
+        SettingsGroup(title: "Demo Mode", items: [
+            .choice(.demo, "Demo Mode", \.effects.demo, DemoDelay.allCases.map { ($0.displayName, $0) },
+                    detail: "Like a head unit in a showroom: in a long silence the deck plays its effects in turn, with the clock between. It uses more power than a still deck."),
+        ]),
         SettingsGroup(title: "Animations", items: [
             .toggle(.powerOff, "Power-Off Animation", \.effects.powerOff, detail: "Plays when you quit NeonDeck."),
             SettingItem(.playEffect, "Play Now", control: .platform(.playEffect)),
@@ -135,7 +145,7 @@ public struct SettingsGroup: Sendable {
 
 public enum SettingID: Hashable, Sendable {
     case audioSource, alwaysOnTop, clickThrough, opacity, size, orientation, openAtLogin, frameRate
-    case theme, showBackground, frequencyLabels, bassTrail, sideMeters
+    case theme, showBackground, frequencyLabels, bassTrail, sideMeters, clock, trackTitles, demo
     case glow, afterglow, scanlines, resetLook
     case effectSchedule, followMusic, effect(EffectKind), intro(EffectKind), powerOff, playEffect
     case menuBarDisplay, menuBarWidth

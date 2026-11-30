@@ -111,7 +111,7 @@ final class TrayMenu {
             }
         case .playEffect:
             submenu(menu, title ?? "Play Now") { sub in
-                for kind in EffectKind.allCases {
+                for kind in EffectKind.playable {
                     item(sub, kind.displayName) { [deck] in deck.playEffect(kind) }
                 }
             }
