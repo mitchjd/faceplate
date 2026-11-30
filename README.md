@@ -2,17 +2,28 @@
 
 **The glowing spectrum display from a 2000s car stereo, floating on your Mac.**
 
-Remember the head units with the neon-blue graphic equalizer that danced to every song? NeonDeck puts that display on your desktop. It listens to whatever your Mac is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor.
+Remember the head units with the neon-blue graphic equalizer that danced to every song? NeonDeck puts that display on your desktop. It listens to whatever your Mac is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor. Its look follows the Kenwood DPX-990MD, a 1998 CD and MiniDisc head unit.
 
-![NeonDeck showing a neon cyan spectrum with red peak caps and frequency labels](docs/neondeck.png)
+![NeonDeck on a desktop: first in the bottom-right corner with bars growing up, then as a column on the left edge with bars growing right. Each plays the power-on animation, then cyan bars with white peak caps and a red bass trail.](docs/demo.gif)
+
+The deck lives at the edge of your screen, its base against the edge and the bars growing in. The background is off here, so only the light floats over your windows.
+
+## Where it's at
+
+- **macOS:** working day to day. There's no download yet, so you [build it yourself](#install) in a couple of minutes.
+- **Windows:** planned. Most of NeonDeck (audio analysis, effects, themes, settings, and what every frame shows) lives in a shared core, so the Windows app will only add its own audio capture, drawing and windows.
+- **Next up:** a clock and track title, importing your own themes, and a downloadable build. See [What's next](#whats-next).
 
 ## Features
 
 - **Listens to any app, or all of them.** Show all system audio, or pick a single app from the menu bar. If you choose Spotify, the bars follow only Spotify, even while a YouTube video plays.
-- **The head-unit look.** Modelled on the Kenwood DPX-990MD: segmented bars with a neon glow that bleeds into neighboring segments, a short afterglow when they switch off, white peak caps that hold and then fall, a red bass trail that carries the beat across the floor from left to right, and faint scanlines. When the music stops suddenly, the bars collapse and the peak caps hang in place, then blink out one by one.
+- **The head-unit look.** Segmented bars with a neon glow that bleeds into neighboring segments, a short afterglow when they switch off, white peak caps that hold and then fall, a red bass trail that carries the beat across the floor from left to right, and faint scanlines. When the music stops suddenly, the bars collapse and the peak caps hang in place, then blink out one by one.
 - **Power-on show.** At launch and when you switch sources, the floor pulses, fills in two colors and clears, like the head unit loading a disc.
 - **Floats over everything.** It stays on top of your other windows, on every desktop and over full-screen apps. Drag it anywhere. Turn on click-through and you can work underneath it.
 - **Transparent by default.** Only the bars float over your desktop. Switch on the background for a dark glass panel shaped like the floor, with the purple unlit grid glowing behind the bars, so the deck stays readable over any wallpaper.
+
+  ![NeonDeck on its own with the background off: cyan bars, white peak caps, a red bass trail and frequency labels](docs/neondeck.png)
+
 - **Extras.** Side meters climb green, amber and red up both sides of the floor, and the bass trail streams out of the left one. Scene pictures (a skyline, mountains, a sunset) appear behind the bars now and then.
 - **Fits on the side of your screen.** Rotate the bars to grow up, down, left or right, then park a tall column at the edge of your display.
 
@@ -20,10 +31,11 @@ Remember the head units with the neon-blue graphic equalizer that danced to ever
 
 - **Tuck it into the menu bar.** Hide the deck when you want your screen back. The menu bar icon turns into a tiny live spectrum with peak caps, so the music still has its lights.
 - **Random light shows.** Every so often a wave, a scanner sweep, a sparkle or a ripple passes through in accent colors, like the demo animations on old stereos. Choose how often they play and which styles you like, or turn them off.
+- **A settings window.** The menu bar keeps the everyday controls. Everything else, from opacity to effects, is in Settings.
 - **Themes.** Head Unit cyan, Amber VFD, Green VFD and Magenta. Each theme has its own colors and its own glow, afterglow and scanlines, tuned so its segments stay crisp.
 - **Tune the glow.** Sliders adjust the glow, afterglow and scanlines to taste. Each theme remembers its own settings, and Reset to Theme Default puts them back.
 - **Frequency labels.** An optional strip under the bars marks 60 Hz up to 16K, the way the real units did.
-- **Light on your battery.** When nothing is playing, NeonDeck stops redrawing. A 30 fps Battery Saver mode is in the menu. With the deck hidden and the plain menu bar icon, NeonDeck stops listening altogether.
+- **Light on your battery.** When nothing is playing, NeonDeck stops redrawing. A 30 fps Battery Saver mode is in Settings. With the deck hidden and the plain menu bar icon, NeonDeck stops listening altogether.
 
 ## Requirements
 
@@ -43,7 +55,7 @@ NeonDeck doesn't have a download yet, so for now you build it yourself. It takes
 2. Get the code and build the app:
 
    ```sh
-   git clone <this repository> neondeck
+   git clone https://github.com/mitchjd/neondeck.git
    cd neondeck
    scripts/bundle.sh --open
    ```
@@ -66,6 +78,8 @@ NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock ic
 | **Settings…** (⌘,) | Open the settings window for everything else. |
 
 The settings window has five pages:
+
+<img src="docs/settings.png" alt="The settings window's Display page: theme, background, frequency labels, bass trail and side meters" width="540">
 
 | Page | What's on it |
 | --- | --- |
