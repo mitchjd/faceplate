@@ -107,7 +107,7 @@ Faceplate lives in your menu bar, and it has no Dock icon. While the deck is hid
 
 The settings window has five pages:
 
-<p align="center"><img src="docs/settings.png" alt="The settings window's Display page: theme, background, frequency labels, bass trail and side meters" width="540"></p>
+<p align="center"><img src="docs/settings.png" alt="The settings window's Display page: theme, background, frequency labels, bass trail, side meters, clock and track titles" width="540"></p>
 
 | Page | What's on it |
 | --- | --- |
