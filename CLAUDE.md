@@ -23,6 +23,8 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   animation off. To catch an effect, launch with `open build/NeonDeck.app --args -playEffect skyline`.
 - `scripts/dev/demo.sh [bottom|right] [seconds] [theme]` records the deck against the edge of a made-up desktop
   (`backdrop.swift`), for the README's `docs/demo.gif`. The deck always sits on a screen edge, base against it.
+- `scripts/dev/tray.sh` records the live menu bar icon and its menu for `docs/menubar.gif`. The menu lists this
+  Mac's audio apps. `NeonDeck -openMenu <seconds>` opens the menu by itself.
 - `scripts/dev/bench.sh [30|60] [runs]` measures CPU. Reference on an M3 Pro: about 12–13% at 60 fps and about
   5% at 30 fps with music, and about 1% idle.
 

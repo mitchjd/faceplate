@@ -22,6 +22,13 @@ final class MenuController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
 
+    /// Opens the menu near the top right of the screen, for screenshots. The menu bar item's own window
+    /// belongs to Control Centre on recent macOS, so its position isn't available here.
+    func open() {
+        guard let menu = statusItem.menu, let screen = NSScreen.main?.visibleFrame else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: screen.maxX - 420, y: screen.maxY - 60), in: nil)
+    }
+
     /// Called when the deck's settings change, because frames stop arriving when nothing needs the audio.
     func deckChanged() {
         if !deck.config.menuBarShowsBars { meter.showIcon() }
