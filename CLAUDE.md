@@ -21,7 +21,7 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   should read about 1 or less.
 - Both scripts take `DECK_EXTRA='{"showSideMeters": true}'` to set other deck fields. They switch the power-on
   animation off. To catch an effect, launch with `open build/NeonDeck.app --args -playEffect skyline`.
-- `scripts/dev/demo.sh [bottom|left] [seconds]` records the deck against the edge of a made-up desktop
+- `scripts/dev/demo.sh [bottom|right] [seconds] [theme]` records the deck against the edge of a made-up desktop
   (`backdrop.swift`), for the README's `docs/demo.gif`. The deck always sits on a screen edge, base against it.
 - `scripts/dev/bench.sh [30|60] [runs]` measures CPU. Reference on an M3 Pro: about 12–13% at 60 fps and about
   5% at 30 fps with music, and about 1% idle.

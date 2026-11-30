@@ -20,7 +20,7 @@ final class Backdrop: NSView {
         }
         let (w, h) = (b.width, b.height)
         window(NSRect(x: w * 0.05, y: h * 0.4, width: w * 0.52, height: h * 0.5), dark: true)
-        window(NSRect(x: w * 0.46, y: h * 0.1, width: w * 0.46, height: h * 0.58), dark: false)
+        window(NSRect(x: w * 0.52, y: h * 0.1, width: w * 0.29, height: h * 0.58), dark: false)
         menuBar(in: b)
     }
 

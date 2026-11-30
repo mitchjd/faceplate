@@ -4,7 +4,7 @@
 
 Remember the head units with the neon-blue graphic equalizer that danced to every song? NeonDeck puts that display on your desktop. It listens to whatever your Mac is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor. Its look follows the Kenwood DPX-990MD, a 1998 CD and MiniDisc head unit.
 
-![NeonDeck on a desktop: first in the bottom-right corner with bars growing up, then as a column on the left edge with bars growing right. Each plays the power-on animation, then cyan bars with white peak caps and a red bass trail.](docs/demo.gif)
+![NeonDeck on a desktop: first the Head Unit theme in the bottom-left corner with bars growing up, then the Magenta theme as a column in the top-right corner with bars growing left. Each plays the power-on animation, then the bars, peak caps and bass trail move to the music.](docs/demo.gif)
 
 The deck lives at the edge of your screen, its base against the edge and the bars growing in. The background is off here, so only the light floats over your windows.
 
