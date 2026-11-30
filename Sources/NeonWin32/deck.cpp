@@ -479,6 +479,8 @@ void nw_run(void) {
 
 void nw_quit(void) {
     if (g_deck) Shell_NotifyIconW(NIM_DELETE, &g_deck->tray);
+    // An open menu runs its own loop, which would swallow the quit.
+    EndMenu();
     PostQuitMessage(0);
 }
 
