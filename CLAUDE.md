@@ -64,6 +64,14 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   the settings window. Both are drawn from `SettingsLayout` in NeonCore, so Windows shows the same settings in the
   same order with its own controls. Open a page directly with `open build/NeonDeck.app --args -openSettings effects`
   (quit the app first, or the arguments are ignored).
+- **Text is effects drawn in segments.** The clock, track titles and the logo intro are `EffectKind`s that carry
+  their text (`ActiveEffect.text`), drawn with `SegmentFont`'s 5×7 dots as lit cells, so no renderer changed.
+  They hide the bars while they play and switch afterglow off, which smears moving letters. The scheduler owns
+  everything that plays over the floor: random effects (timed to beats and drops from `PulseDetector`), intros,
+  the clock and demo mode in silence, titles from `.trackChanged`, and power-off at quit.
+- **Track titles need each OS's "now playing".** macOS 15.4 closed MediaRemote to other apps, so the Mac listens
+  for Music's and Spotify's distributed notifications (`NowPlayingWatcher`), and other players' titles don't
+  show. Windows reads the system media controls through WinRT's COM interfaces in `nowplaying.cpp`.
 
 ## Known issues and next steps
 
@@ -76,7 +84,8 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   sliders as lists of steps (`SettingControl.menuSteps`).
 - The Windows app is checked only by CI's smoke test so far. Audio capture, per-app capture, click-through
   (layered window plus DirectComposition) and DPI changes across monitors still need a real PC.
-- Roadmap: theme, effect and style import; a clock and track title; a Windows settings window.
+- Track titles on Windows are checked only by CI compiling them. The smoke report says whether a track plays.
+- Roadmap: theme, effect and style import; a Windows settings window.
 
 ## Architecture: shared core, thin platform layers
 
