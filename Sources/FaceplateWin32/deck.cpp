@@ -15,7 +15,6 @@ static const wchar_t *kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\
 enum {
     WM_NW_TRAY = WM_APP + 1,
     WM_NW_REOPEN = WM_APP + 2,
-    kModalTimer = 1,
 };
 
 struct FPDeck {
@@ -70,6 +69,10 @@ static void schedule_tick(void) {
 /// A plain timer keeps the deck moving meanwhile.
 static void start_modal_clock(HWND hwnd) { SetTimer(hwnd, kModalTimer, (UINT)(1000 / frame_rate()), NULL); }
 static void stop_modal_clock(HWND hwnd) { KillTimer(hwnd, kModalTimer); }
+
+void fp_modal_clock_start(HWND hwnd) { start_modal_clock(hwnd); }
+void fp_modal_clock_stop(HWND hwnd) { stop_modal_clock(hwnd); }
+void fp_modal_tick(void) { tick(); }
 
 // MARK: Monitors and scale
 
@@ -472,6 +475,7 @@ void fp_run(void) {
                 g_running = false;
                 break;
             }
+            if (fp_settings_dialog_message(&msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

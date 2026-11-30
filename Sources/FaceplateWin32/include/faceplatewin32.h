@@ -102,6 +102,50 @@ void fp_menu_submenu(void *menu, const char *title, void *submenu);
 /// Shows the menu at the mouse pointer and waits. Returns the chosen id, or 0 when dismissed.
 int32_t fp_menu_popup(FPDeck *deck, void *menu);
 
+// MARK: Settings window
+
+/// The settings window: a tab per page and a scrolling page of rows under it. Swift describes the rows; this layer
+/// only shows them and reports changes, which arrive after the control's own message has finished, so rebuilding
+/// the page from `changed` is safe. There is at most one window.
+typedef struct FPSettings FPSettings;
+
+typedef struct {
+    void *context;
+    /// A row changed. `value` is a checkbox's 0 or 1, a choice's index, a slider's step, or which button was pressed.
+    void (*changed)(void *context, int32_t control, int32_t value);
+    /// The user picked another page. Build it.
+    void (*page)(void *context, int32_t page);
+    /// The window came forward, so lists only the OS knows, such as the running apps, may have changed.
+    void (*activated)(void *context);
+    /// The window closed. Its pointer is no longer valid.
+    void (*closed)(void *context);
+} FPSettingsCallbacks;
+
+/// Opens the window on `page`, or brings forward the one already open. `pages` holds one tab title per line.
+/// Build the page's rows afterwards.
+FPSettings *fp_settings_open(FPSettingsCallbacks callbacks, const char *title, const char *pages, int32_t page);
+/// Brings the window forward, on `page` when it's 0 or more. A new page is announced through `page`.
+void fp_settings_focus(FPSettings *settings, int32_t page);
+void fp_settings_close(FPSettings *settings);
+
+/// A page is rebuilt whole: begin, the rows from the top, then end. `control` numbers come back in `changed`.
+void fp_settings_begin(FPSettings *settings);
+void fp_settings_heading(FPSettings *settings, const char *text);
+/// A quieter line under a group.
+void fp_settings_note(FPSettings *settings, const char *text);
+void fp_settings_checkbox(FPSettings *settings, int32_t control, const char *title, const char *detail, int32_t checked);
+/// A drop-down list. `options` holds one per line. `selected` -1 shows none.
+void fp_settings_choice(FPSettings *settings, int32_t control, const char *title, const char *detail,
+                        const char *options, int32_t selected);
+/// A slider from step 0 to `steps`, with `valueText` beside it.
+void fp_settings_slider(FPSettings *settings, int32_t control, const char *title, const char *detail, int32_t steps,
+                        int32_t step, const char *valueText);
+/// A row of push buttons, one per line of `buttons`. `title` may be empty.
+void fp_settings_buttons(FPSettings *settings, int32_t control, const char *title, const char *detail, const char *buttons);
+void fp_settings_end(FPSettings *settings);
+/// Shows a new value without rebuilding: a checkbox's state, a choice's index, or a slider's step and text.
+void fp_settings_set(FPSettings *settings, int32_t control, int32_t value, const char *text);
+
 // MARK: Files
 
 /// The open dialog for a JSON file. Returns 1 and fills `path` (UTF-8) when the user picked one, 0 when they cancelled.

@@ -1,6 +1,6 @@
 # Launches the packed Windows app with only Windows' own folders on PATH, so a missing runtime DLL fails here.
-# Screenshots it playing an effect, after importing a theme file, and with its menu open, and prints the app's
-# own reports.
+# Screenshots it playing an effect, after importing a theme file, with its menu open and with its settings window
+# open, and prints the app's own reports.
 # Used by CI; needs a desktop session. Output lands in build\smoke-*.
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
@@ -30,3 +30,4 @@ Invoke-Deck "import" @("-importFile", "`"$(Resolve-Path docs\themes\sunset-strip
 # The menu opens at the mouse pointer, so put the pointer somewhere with room.
 [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 300, 200
 Invoke-Deck "menu" @("-openMenu", "1") 3
+Invoke-Deck "settings" @("-openSettings", "display") 3

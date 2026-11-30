@@ -40,6 +40,11 @@ if let i = arguments.firstIndex(of: "-playEffect"), i + 1 < arguments.count {
     }
 }
 
+// For checking the settings window without the menu: `Faceplate.exe -openSettings effects`
+if let i = arguments.firstIndex(of: "-openSettings"), i + 1 < arguments.count {
+    deck.settings.show(page: SettingsPage.ID(rawValue: arguments[i + 1]))
+}
+
 // For screenshots of the menu: `Faceplate.exe -openMenu 2` opens it after 2 seconds.
 if let i = arguments.firstIndex(of: "-openMenu"), i + 1 < arguments.count, let delay = Double(arguments[i + 1]) {
     deck.openMenu(after: delay)

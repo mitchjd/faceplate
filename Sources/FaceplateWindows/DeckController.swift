@@ -25,6 +25,7 @@ final class DeckController {
     private var smoke: (deadline: Double, done: ([String]) -> Void)?
     private var menuAt: Double?
     private lazy var menu = TrayMenu(deck: self)
+    private(set) lazy var settings = SettingsWindow(deck: self)
 
     enum StartError: Error, CustomStringConvertible {
         case window(String)
@@ -82,6 +83,7 @@ final class DeckController {
         if sourceChanged { effects.handle(.sourceChanged) }
         apply()
         onChange?(config)
+        settings.deckChanged()
     }
 
     /// Safe to call any number of times.

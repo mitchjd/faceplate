@@ -2,10 +2,9 @@ import Foundation
 import FaceplateCore
 import FaceplateWin32
 
-/// The tray icon's menu. It draws `SettingsLayout.trayMenu`, the everyday settings shared with the Mac, and puts
-/// every settings page under Settings as a submenu, so all of `SettingsLayout.pages` is reachable in the same order.
-/// Win32 menus can't hold sliders, so a slider is a submenu of steps. The menu is rebuilt each time it opens,
-/// so the app list and check marks are always current.
+/// The tray icon's menu. It draws `SettingsLayout.trayMenu`, the everyday settings shared with the Mac, and opens
+/// the settings window for the rest. Win32 menus can't hold sliders, so a slider would be a submenu of steps.
+/// The menu is rebuilt each time it opens, so the app list and check marks are always current.
 final class TrayMenu {
     private unowned let deck: DeckController
     private var actions: [Int32: () -> Void] = [:]
@@ -29,11 +28,7 @@ final class TrayMenu {
             case .platform(let setting):
                 add(setting, title: nil, to: root, config: config)
             case .openSettings:
-                submenu(root, "Settings") { menu in
-                    for page in SettingsLayout.pages(for: config) {
-                        submenu(menu, page.title) { add(page, to: $0, config: config) }
-                    }
-                }
+                item(root, "Settings…") { [deck] in deck.settings.show() }
             case .quit:
                 item(root, "Quit Faceplate") { [deck] in deck.powerOff { fp_quit() } }
             case .separator:
@@ -42,15 +37,6 @@ final class TrayMenu {
         }
         let chosen = fp_menu_popup(deck.handle, root)
         actions[chosen]?()
-    }
-
-    /// A settings page: each group under its heading, with separators between groups.
-    private func add(_ page: SettingsPage, to menu: UnsafeMutableRawPointer, config: DeckConfig) {
-        for (index, group) in page.groups.enumerated() {
-            if index > 0 { fp_menu_separator(menu) }
-            if let title = group.title { item(menu, title, disabled: true) }
-            for setting in group.items { add(setting, to: menu, config: config) }
-        }
     }
 
     /// One shared setting: a checked item, a submenu of choices or steps, or an action.

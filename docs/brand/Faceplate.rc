@@ -1,2 +1,4 @@
-// The Windows exe's icon. scripts/package-windows.ps1 compiles this and links it in.
+// The Windows exe's icon and manifest. scripts/package-windows.ps1 compiles this and links it in.
 1 ICON "Faceplate.ico"
+// Asks for version 6 of the common controls, so the settings window's controls have the current Windows look.
+1 24 "Faceplate.manifest"
