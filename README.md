@@ -1,8 +1,8 @@
 # NeonDeck
 
-**The glowing spectrum display from a 2000s car stereo, floating on your Mac.**
+**The glowing spectrum display from a 2000s car stereo, floating on your Mac or PC.**
 
-Remember the head units with the neon-blue graphic equalizer that danced to every song? NeonDeck puts that display on your desktop. It listens to whatever your Mac is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor. Its look follows the Kenwood DPX-990MD, a 1998 CD and MiniDisc head unit.
+Remember the head units with the neon-blue graphic equalizer that danced to every song? NeonDeck puts that display on your desktop. It listens to whatever your computer is playing, whether that's Spotify, YouTube, a game or everything at once, and draws it as lit segments with glowing peak caps on a perspective floor. Its look follows the Kenwood DPX-990MD, a 1998 CD and MiniDisc head unit.
 
 ![NeonDeck on a desktop: first the Head Unit theme in the bottom-left corner with bars growing up, then the Magenta theme as a column in the top-right corner with bars growing left. Each plays the power-on animation, then the bars, peak caps and bass trail move to the music.](docs/demo.gif)
 
@@ -10,9 +10,9 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 
 ## Where it's at
 
-- **macOS:** working day to day. There's no download yet, so you [build it yourself](#install) in a couple of minutes.
-- **Windows:** planned. Most of NeonDeck (audio analysis, effects, themes, settings, and what every frame shows) lives in a shared core, so the Windows app will only add its own audio capture, drawing and windows.
-- **Next up:** a clock and track title, importing your own themes, and a downloadable build. See [What's next](#whats-next).
+- **macOS:** working day to day. [Download it](#download) or build it yourself.
+- **Windows:** new. It shares the Mac app's core (audio analysis, effects, themes, settings, and what every frame shows), so the display is the same. Settings live in the tray icon's menu for now, instead of a settings window.
+- **Next up:** a clock and track title, importing your own themes, and a Windows settings window. See [What's next](#whats-next).
 
 ## Features
 
@@ -39,12 +39,25 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 
 ## Requirements
 
-- macOS 15 (Sequoia) or later
-- A Mac with Metal graphics. Every Mac that runs macOS 15 has it.
+- **Mac:** macOS 15 (Sequoia) or later, with Metal graphics. Every Mac that runs macOS 15 has it.
+- **PC:** 64-bit Windows 10 or 11 with DirectX 11 graphics. Picking a single app to listen to needs Windows 11, or a recent Windows 10 update.
 
-## Install
+## Download
 
-NeonDeck doesn't have a download yet, so for now you build it yourself. It takes a couple of minutes.
+Get the latest version from the [Releases page](https://github.com/mitchjd/neondeck/releases/latest).
+
+**On a Mac**, download `NeonDeck-…-mac.zip`, open it, and drag NeonDeck into your Applications folder.
+The app isn't notarized by Apple yet, so the first time you open it macOS says it can't check it for malicious
+software. Click **Done**, then open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+When NeonDeck asks to record system audio, click **Allow**.
+
+**On a PC**, download `NeonDeck-…-windows-x64.zip`, right-click it and choose **Extract All**, then open the
+`NeonDeck` folder and run `NeonDeck.exe`. Keep the files next to it: they're what it needs to run. The app isn't
+signed yet, so Windows SmartScreen may warn about an unrecognized app. Click **More info**, then **Run anyway**.
+
+## Build it yourself
+
+On a Mac it takes a couple of minutes.
 
 1. Install Apple's command line developer tools, if you don't have them:
 
@@ -63,6 +76,9 @@ NeonDeck doesn't have a download yet, so for now you build it yourself. It takes
    This builds `build/NeonDeck.app` and opens it. Drag it into your Applications folder if you'd like to keep it.
 
 3. **Allow audio access.** The first time NeonDeck opens, macOS asks whether it may record system audio. Click **Allow**. NeonDeck needs this permission to see what's playing. It doesn't record or save any audio.
+
+On Windows, install [Swift for Windows](https://www.swift.org/install/windows/), then run
+`scripts\package-windows.ps1` from the repository folder. It builds the app and packs it into `build\NeonDeck`.
 
 ## Using NeonDeck
 
@@ -94,6 +110,11 @@ The settings window has five pages:
 
 Checkboxes in the menu stay open when you click them, so you can change several things at once.
 
+**On Windows**, NeonDeck lives in the notification area by the clock. Click its icon, or right-click the deck,
+for the same menu. Under **Settings** is every page above as a submenu, and the sliders become lists of steps.
+If the icon is hidden, click the arrow by the clock to find it.
+Running `NeonDeck.exe` again while it's running brings back a hidden deck.
+
 **Tips**
 
 - Drag the deck from anywhere on its bars to move it.
@@ -109,13 +130,14 @@ NeonDeck analyzes audio on your Mac as it plays, turning it into bar heights. It
 ## Known limitations
 
 - **Safari and some other apps can't be picked on their own yet.** Safari, Raycast and other apps built on Apple's WebKit play sound through a shared system process, so NeonDeck can't tell them apart. Choose **All System Audio** to see them. Chrome, Spotify, Music and most other apps work fine.
+- **Windows has no settings window yet.** Every setting is in the tray icon's menu instead.
 - **Rebuilding asks for permission again.** If you build NeonDeck from source more than once, macOS treats each build as a new app and asks for audio access again.
 
 ## What's next
 
 - **Import your own themes, effects and display styles.** Themes, styles and the look are already stored as plain data, ready for sharing.
 - **A clock and the current track title**, shown head-unit style next to the bars.
-- **A downloadable app**, so you don't have to build it yourself.
+- **A settings window on Windows**, drawn from the same pages as the Mac's.
 
 ## Contributing
 
@@ -125,6 +147,8 @@ Ideas, bug reports and pull requests are welcome. NeonDeck is a Swift package bu
 - **NeonAudioMac** captures the audio.
 - **NeonRenderMetal** draws the display.
 - **NeonDeck** is the Mac app itself.
+- **NeonWin32** captures audio, draws the display and runs the windows and tray icon on Windows, in C++.
+- **NeonDeckWindows** is the Windows app itself.
 
 New features go into NeonCore wherever they can, so they work on every platform. [CLAUDE.md](CLAUDE.md) explains the rules.
 
@@ -135,6 +159,7 @@ swift run NeonCoreTests
 ```
 
 The command line tools run tests this way instead of `swift test`, because `swift test` doesn't run them there.
+On Windows, `swift test` works.
 
 For debugging audio capture, `swift run NeonProbe list` shows which apps are making sound, and `swift run NeonProbe system` draws the bars as text in your terminal.
 
