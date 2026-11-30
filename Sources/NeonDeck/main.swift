@@ -52,4 +52,10 @@ if let raw = UserDefaults.standard.string(forKey: "openSettings") {
     DispatchQueue.main.async { settingsWindow.show(page: SettingsPage.ID(rawValue: raw)) }
 }
 
+// For screenshots of the menu bar menu: `NeonDeck -openMenu 5` opens it after 5 seconds.
+let openMenuDelay = UserDefaults.standard.double(forKey: "openMenu")
+if openMenuDelay > 0 {
+    Timer.scheduledTimer(withTimeInterval: openMenuDelay, repeats: false) { _ in MainActor.assumeIsolated { menu.open() } }
+}
+
 app.run()
