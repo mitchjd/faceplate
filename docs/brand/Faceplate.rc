@@ -1,0 +1,2 @@
+// The Windows exe's icon. scripts/package-windows.ps1 compiles this and links it in.
+1 ICON "Faceplate.ico"

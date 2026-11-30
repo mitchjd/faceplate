@@ -10,17 +10,17 @@ $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 function Invoke-Deck([string]$name, [string[]]$arguments, [int]$shotAfter) {
     $report = Join-Path $build "smoke-$name.txt"
     Remove-Item $report -ErrorAction SilentlyContinue
-    $app = Start-Process -FilePath "build\NeonDeck\NeonDeck.exe" -ArgumentList ($arguments + "-smoke", "6", "`"$report`"") -PassThru
+    $app = Start-Process -FilePath "build\Faceplate\Faceplate.exe" -ArgumentList ($arguments + "-smoke", "6", "`"$report`"") -PassThru
     Start-Sleep -Seconds $shotAfter
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $shot = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
     [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
     $shot.Save((Join-Path $build "smoke-$name.png"))
-    if (-not $app.WaitForExit(20000)) { $app.Kill(); throw "NeonDeck ($name) didn't quit on its own" }
-    if (-not (Test-Path $report)) { throw "NeonDeck ($name) exited with code $($app.ExitCode) and wrote no report" }
+    if (-not $app.WaitForExit(20000)) { $app.Kill(); throw "Faceplate ($name) didn't quit on its own" }
+    if (-not (Test-Path $report)) { throw "Faceplate ($name) exited with code $($app.ExitCode) and wrote no report" }
     Write-Host "== $name"
     Get-Content $report
-    if ((Get-Content $report -Raw) -match "frames drawn: 0") { throw "NeonDeck ($name) drew nothing" }
+    if ((Get-Content $report -Raw) -match "frames drawn: 0") { throw "Faceplate ($name) drew nothing" }
 }
 
 Invoke-Deck "effect" @("-playEffect", "skyline") 3

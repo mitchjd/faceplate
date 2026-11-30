@@ -1,15 +1,14 @@
 #!/bin/sh
-# Draws the icon and logo into docs/brand/, then packs the app icons: Faceplate.icns for the Mac and
+# Draws the icon and wordmark into docs/brand/, then packs the app icons: Faceplate.icns for the Mac and
 # Faceplate.ico for Windows. Usage: scripts/brand/make.sh
 set -eu
 cd "$(dirname "$0")/../.."
 OUT=docs/brand
 TMP=$(mktemp -d)
 mkdir -p $OUT $TMP/sizes $TMP/mac
-swiftc -O -parse-as-library -o $TMP/brand scripts/brand/brand.swift Sources/NeonCore/SegmentText.swift
+swiftc -O -parse-as-library -o $TMP/brand scripts/brand/brand.swift Sources/FaceplateCore/SegmentText.swift
 $TMP/brand $TMP >/dev/null
-rm -f $OUT/banner.png
-cp $TMP/icon-1024.png $TMP/banner-dark.png $TMP/banner-light.png $TMP/wordmark.png $OUT/
+cp $TMP/icon-1024.png $TMP/wordmark-dark.png $TMP/wordmark-light.png $OUT/
 
 # macOS: an iconset of each size at 1x and 2x, from the icons on their dark backing.
 SET=$TMP/Faceplate.iconset

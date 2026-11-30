@@ -1,6 +1,6 @@
 // Usage: swift menubar.swift <menu.png> <icon frame.png> <out.png>
 // Draws the still part of the README's menu bar picture: a wallpaper, a made-up menu bar with placeholder items,
-// a gap for NeonDeck's live icon (overlaid afterwards from a recording) and NeonDeck's real menu below it.
+// a gap for Faceplate's live icon (overlaid afterwards from a recording) and Faceplate's real menu below it.
 // The bar takes the recorded icon's own background shading, so the live icon blends into it.
 // Prints the icon's position as "x y" in pixels.
 import AppKit
@@ -33,7 +33,7 @@ for x in [iconX - 110, iconX - 60, iconX + iconW + 30, iconX + iconW + 80, iconX
     NSBezierPath(roundedRect: NSRect(x: x, y: height - barH / 2 - 13, width: 26, height: 26), xRadius: 7, yRadius: 7).fill()
 }
 NSBezierPath(roundedRect: NSRect(x: width - 150, y: height - barH / 2 - 7, width: 120, height: 14), xRadius: 7, yRadius: 7).fill()
-// NeonDeck's menu, just under its icon.
+// Faceplate's menu, just under its icon.
 let menuImage = NSImage(size: NSSize(width: menuW, height: menuH))
 menuImage.addRepresentation(menu)
 menuImage.draw(in: NSRect(x: iconX, y: height - barH - 14 - menuH, width: menuW, height: menuH))
