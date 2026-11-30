@@ -392,7 +392,7 @@ private let background = DeckOptions(background: true, trail: false, sideMeters:
     #expect(!files.isEmpty)
     for file in files {
         for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") where line.hasPrefix("import ") {
-            let module = String(line.dropFirst("import ".count)).trimmingCharacters(in: .whitespaces)
+            let module = String(line.dropFirst("import ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
             #expect(portable.contains(module), "\(file.lastPathComponent) imports \(module)")
         }
     }
