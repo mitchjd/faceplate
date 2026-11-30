@@ -9,9 +9,11 @@ Remember the head units with the neon-blue graphic equalizer that danced to ever
 ## Features
 
 - **Listens to any app, or all of them.** Show all system audio, or pick a single app from the menu bar. If you choose Spotify, the bars follow only Spotify, even while a YouTube video plays.
-- **The head-unit look.** Segmented bars with a neon glow that bleeds into neighboring segments, a short afterglow when they switch off, red peak caps that hold and then fall, and faint scanlines.
+- **The head-unit look.** Modelled on the Kenwood DPX-990MD: segmented bars with a neon glow that bleeds into neighboring segments, a short afterglow when they switch off, white peak caps that hold and then fall, a red bass trail that carries the beat across the floor from left to right, and faint scanlines. When the music stops suddenly, the bars collapse and the peak caps hang in place, then blink out one by one.
+- **Power-on show.** At launch and when you switch sources, the floor pulses, fills in two colors and clears, like the head unit loading a disc.
 - **Floats over everything.** It stays on top of your other windows, on every desktop and over full-screen apps. Drag it anywhere. Turn on click-through and you can work underneath it.
-- **Transparent by default.** Only the bars float over your desktop. Switch on the background for the dark glass panel with the unlit grid behind the bars.
+- **Transparent by default.** Only the bars float over your desktop. Switch on the background for a dark glass panel shaped like the floor, with the purple unlit grid glowing behind the bars, so the deck stays readable over any wallpaper.
+- **Extras.** Side meters climb green, amber and red up both sides of the floor, and the bass trail streams out of the left one. Scene pictures (a skyline, mountains, a sunset) appear behind the bars now and then.
 - **Fits on the side of your screen.** Rotate the bars to grow up, down, left or right, then park a tall column at the edge of your display.
 
   <img src="docs/neondeck-vertical.png" alt="NeonDeck turned sideways as a tall column" width="120">
@@ -62,10 +64,12 @@ NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock ic
 | **Orientation** | Make the bars grow up, right, down or left. |
 | **Size** | Small, Medium or Large. You can also drag the window's edges to any size. |
 | **Look** | Sliders for glow, afterglow and scanlines. Each theme keeps its own. |
-| **Effects** | Turn random effects on or off, choose how often they play and which styles, or play one now. |
+| **Effects** | Choose how often random effects play, or Off. Pick the styles and scene pictures, switch the power-on animation, or play one now. |
 | **Frame Rate** | 60 fps for the smoothest motion, or 30 fps to save battery. |
 | **Menu Bar Icon** | A plain icon, live bars while the deck is hidden (the default), or live bars all the time. Choose a width: Compact, Wide (the default) or Extra Wide. |
-| **Show Background** | Show the dark glass panel, or float the bars on their own. |
+| **Show Background** | Show the dark glass panel and unlit grid, or float the bars on their own. |
+| **Bass Trail** | Show the red marks that carry the bass level across the floor from left to right. |
+| **Side Meters** | Show level ladders up both sides of the floor: the left follows the lows, the right the highs. |
 | **Frequency Labels** | Show or hide the frequency strip. |
 | **Always on Top** | Keep the deck above other windows. |
 | **Click Through** | Let clicks pass through to the windows underneath. Turn it off here when you want to move the deck again. |

@@ -56,6 +56,7 @@ final class DeckController: NSObject, NSWindowDelegate {
     func start() {
         started = true
         apply()
+        effects.handle(.launched)
     }
 
     private var started = false
@@ -65,7 +66,9 @@ final class DeckController: NSObject, NSWindowDelegate {
         change(&next)
         guard next != config else { return }
         if next.orientation.isVertical != config.orientation.isVertical { swapWindowAxes() }
+        let sourceChanged = next.source != config.source
         config = next
+        if sourceChanged { effects.handle(.sourceChanged) }
         apply()
         onChange?(config)
     }
@@ -74,13 +77,14 @@ final class DeckController: NSObject, NSWindowDelegate {
     private func apply() {
         view.theme = config.displayTheme
         view.layout = config.layout
-        view.showBackground = config.showBackground
+        view.options = config.options
         view.orientation = config.orientation
         view.preferredFramesPerSecond = config.frameRate.rawValue
         effects.settings = config.effects
-        panel.backgroundColor = config.showBackground ? .black : .clear
+        // The view draws everything, including the background panel, which follows the floor's shape.
+        panel.backgroundColor = .clear
         // The window shadow traces the content's alpha, so it would outline every bar.
-        panel.hasShadow = config.showBackground
+        panel.hasShadow = false
         feed.setStyle(config.spectrumStyle)
         if started, config.needsAudio { feed.select(config.source) } else { feed.stop() }
         applyVisibility()

@@ -115,6 +115,8 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(ToggleItem("Show Background", on: config.showBackground) { [deck] in deck.update { $0.showBackground.toggle() } })
+        menu.addItem(ToggleItem("Bass Trail", on: config.showTrail) { [deck] in deck.update { $0.showTrail.toggle() } })
+        menu.addItem(ToggleItem("Side Meters", on: config.showSideMeters) { [deck] in deck.update { $0.showSideMeters.toggle() } })
         menu.addItem(ToggleItem("Frequency Labels", on: config.showsFrequencyLabels) { [deck] in
             deck.update { $0.showsFrequencyLabels.toggle() }
         })
@@ -144,25 +146,26 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     private func effectsMenu(_ settings: EffectSettings) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(ToggleItem("Random Effects", on: settings.enabled) { [deck] in deck.update { $0.effects.enabled.toggle() } })
-        menu.addItem(.separator())
-
-        menu.addItem(disabled("How Often"))
-        for value in EffectFrequency.allCases {
-            menu.addItem(ActionItem(value.displayName, checked: settings.frequency == value) { [deck] in
-                deck.update { $0.effects.frequency = value }
-            })
+        menu.addItem(disabled("Random Effects"))
+        let choices: [(String, EffectFrequency?)] = [("Off", nil)] + EffectFrequency.allCases.map { ($0.displayName, $0) }
+        for (title, value) in choices {
+            menu.addItem(ActionItem(title, checked: settings.schedule == value) { [deck] in deck.update { $0.effects.schedule = value } })
         }
         menu.addItem(.separator())
 
-        menu.addItem(disabled("Styles"))
-        for kind in EffectKind.allCases {
-            menu.addItem(ToggleItem(kind.displayName, on: settings.kinds.contains(kind)) { [deck] in
-                deck.update { config in
-                    if config.effects.kinds.contains(kind) { config.effects.kinds.remove(kind) } else { config.effects.kinds.insert(kind) }
-                }
-            })
+        for (title, kinds) in [("Styles", EffectKind.sweeps), ("Scene Pictures", EffectKind.scenes)] {
+            menu.addItem(disabled(title))
+            for kind in kinds {
+                menu.addItem(ToggleItem(kind.displayName, on: settings.kinds.contains(kind)) { [deck] in
+                    deck.update { config in
+                        if config.effects.kinds.contains(kind) { config.effects.kinds.remove(kind) } else { config.effects.kinds.insert(kind) }
+                    }
+                })
+            }
+            menu.addItem(.separator())
         }
+
+        menu.addItem(ToggleItem("Power-On Animation", on: settings.powerOn) { [deck] in deck.update { $0.effects.powerOn.toggle() } })
         menu.addItem(.separator())
 
         let preview = NSMenu()

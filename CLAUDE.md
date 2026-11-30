@@ -19,6 +19,8 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   `swift scripts/dev/stitch.swift a.png b.png out.png`.
 - `swift scripts/dev/edges.swift build/dev/<alpha shot>.png` reports glow left at the window edges. All edges
   should read about 1 or less.
+- Both scripts take `DECK_EXTRA='{"showSideMeters": true}'` to set other deck fields. They switch the power-on
+  animation off. To catch an effect, launch with `open build/NeonDeck.app --args -playEffect skyline`.
 - `scripts/dev/bench.sh [30|60] [runs]` measures CPU. Reference on an M3 Pro: about 12–13% at 60 fps and about
   5% at 30 fps with music, and about 1% idle.
 
@@ -27,6 +29,13 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - **Swift, not Rust.** A Rust and wgpu prototype (`../neondeck-rs`, findings in its README) drew the same look
   but used about 17% CPU against Swift's 12% at 60 fps. Nearly all of the difference was wgpu's per-frame
   overhead. Windows will be Swift sharing NeonCore, with Direct3D drawing.
+- **The DPX-990MD is the reference.** Key frames from a video of one running are in `build/dev/reference/`
+  (git-ignored, so local only). The purple there is the unlit grid, not a separate backdrop. The red marks are
+  the bass trail and DSP scene pictures. Trail marks step right at a steady pace and keep their height, which a
+  time-versus-position plot shows and single frames hide. Kenwood's own pictures aren't copied: ours are original.
+- **The background panel's shape comes from the renderer.** With the background on, `PostProcess` covers wherever
+  the blurred scene has light, so the panel follows the floor and the unlit grid instead of filling the window.
+  NeonCore decides what lights. The Windows renderer needs the same blur-and-cover step.
 - **Settings window.** The menu bar keeps the basic options. Finer configuration goes in a settings window when
   options outgrow the menu.
 

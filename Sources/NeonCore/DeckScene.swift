@@ -32,69 +32,146 @@ public struct DeckScene: Sendable {
 
     public init() {}
 
-    public mutating func update(layout: [PlacedElement], orientation: Orientation, theme: Theme, showGhost: Bool,
+    public mutating func update(layout: [PlacedElement], orientation: Orientation, theme: Theme, options: DeckOptions,
                                 frame: SpectrumFrame, effect: ActiveEffect?, dt: Double) {
         if grids.count != layout.count { grids = Array(repeating: CellGrid(), count: layout.count) }
-        // Labels line up with the first spectrum's bands.
+        // Labels line up with the first spectrum's bands, which side meters push inward.
         let labelStyle = layout.lazy.compactMap { if case .spectrum(let s) = $0.element { s } else { nil } }.first ?? .headUnit
+        let inset = options.sideMeters ? SideMeters.inset : 0
         items = layout.indices.map { i in
             let viewport = orientation.apply(to: layout[i].rect)
             switch layout[i].element {
             case .spectrum(let style):
-                grids[i].update(frame, effect: effect, style: style, theme: theme, showGhost: showGhost, dt: dt)
+                grids[i].update(frame, effect: effect, style: style, theme: theme, options: options, dt: dt)
                 return DrawItem(viewport: viewport, content: .cells(grids[i].cells, tilt: style.tilt))
             case .frequencyLabels:
-                return DrawItem(viewport: viewport, content: .labels(FrequencyLabels.labels(for: labelStyle)))
+                let labels = FrequencyLabels.labels(for: labelStyle).map { label in
+                    FrequencyLabel(text: label.text, u: SideMeters.squeeze(label.u, inset: inset))
+                }
+                return DrawItem(viewport: viewport, content: .labels(labels))
             }
         }
     }
 }
 
-/// What every segment of one spectrum shows: audio level, peak cap, effect accent, afterglow, and the unlit grid.
+/// Level ladders up both sides of the floor, made of segments like the bars.
+public enum SideMeters {
+    /// Share of the floor's width each side gives up. The bands move inward to make room.
+    public static let inset = 0.065
+    /// A meter's width, as a share of the floor's.
+    static let width = 0.03
+    /// Rows above these shares of the height take the second and third meter colors.
+    static let loud = 0.6, hot = 0.85
+
+    /// Maps a position across the bands to its place on a floor with `inset` taken from both sides.
+    public static func squeeze(_ u: Double, inset: Double) -> Double { inset + u * (1 - 2 * inset) }
+
+    /// The left meter shows the low half of the spectrum, the right the high half. Mean levels sit well below
+    /// single bands, so they're boosted to use the meter's height.
+    public static func levels(_ frame: SpectrumFrame, bands: Int) -> (left: Float, right: Float) {
+        let half = max(1, bands / 2)
+        func mean(_ r: Range<Int>) -> Float { r.isEmpty ? 0 : frame.levels[r].reduce(0, +) / Float(r.count) }
+        return (min(1, mean(0..<half) * 1.4), min(1, mean(half..<bands) * 1.4))
+    }
+
+    static func color(row: Int, rows: Int, theme: Theme) -> RGBA {
+        let share = (Double(row) + 0.5) / Double(rows)
+        let index = share >= hot ? 2 : share >= loud ? 1 : 0
+        return theme.meter.isEmpty ? theme.lit : theme.meter[min(index, theme.meter.count - 1)]
+    }
+}
+
+/// What every segment of one spectrum shows: audio level, peak cap, bass trail, effect, afterglow, the unlit grid,
+/// and the side meters.
 public struct CellGrid: Sendable {
-    /// Each segment's current color, with alpha as brightness.
+    /// Each segment's current color, with alpha as brightness. The two side meters are the last two columns.
     private var glow: [RGBA] = []
     private var bands = 0, rows = 0
     public private(set) var cells: [LitCell] = []
 
     public init() {}
 
-    /// Cells an effect lights take its accent color, over whatever the audio drew there.
-    /// `showGhost` adds the unlit grid. Without a background it would read as a grey smear over the desktop.
+    /// Most effects draw over the audio. Scene pictures draw behind it. With the background on, the unlit grid
+    /// shows, brightest at the front and dimmer toward the back.
     public mutating func update(_ frame: SpectrumFrame, effect: ActiveEffect?, style: SpectrumStyle, theme: Theme,
-                                showGhost: Bool, dt: Double) {
+                                options: DeckOptions, dt: Double) {
         let bands = min(style.bands, frame.levels.count), rows = style.rows
         if (bands, rows) != (self.bands, self.rows) {
             (self.bands, self.rows) = (bands, rows)
-            glow = Array(repeating: .off, count: bands * rows)
+            glow = Array(repeating: .off, count: (bands + 2) * rows)
         }
-        let accents = [theme.accents.first ?? theme.peak, theme.accents.last ?? theme.peak]
         let fade = theme.look.afterglow > 0 ? Float(exp(-dt / theme.look.afterglow)) : 0
         let halfGapX = Float(style.gapX / 2), halfGapY = Float(style.gapY / 2)
+        let inset = options.sideMeters ? SideMeters.inset : 0
+        let squeeze = { (u: Double) in Float(SideMeters.squeeze(u, inset: inset)) }
         cells.removeAll(keepingCapacity: true)
 
-        for b in 0..<bands {
-            let litRows = Int((frame.levels[b] * Float(rows)).rounded())
-            let peakRow = frame.peaks[b] > 0.02 ? min(rows - 1, max(litRows, Int(frame.peaks[b] * Float(rows)))) : -1
-            let u0 = (Float(b) + halfGapX) / Float(bands), u1 = (Float(b) + 1 - halfGapX) / Float(bands)
+        // One column: what each row should show, then the afterglow and unlit grid on top.
+        func column(_ col: Int, u0: Float, u1: Float, target: (Int) -> RGBA) {
             for r in 0..<rows {
-                let accent = effect.map { EffectPattern.accent($0, band: b, row: r, bands: bands, rows: rows) } ?? 0
-                let target = accent > 0 ? accents[accent - 1] : r == peakRow ? theme.peak : r < litRows ? theme.lit : .off
-
+                let i = col * rows + r
+                let t = target(r)
                 // A segment lights instantly and fades slowly, like a real backlit display.
-                let i = b * rows + r
-                if target.a > 0 {
-                    glow[i] = target
+                if t.a > 0 {
+                    glow[i] = t
                 } else if glow[i].a > 0 {
                     glow[i].a *= fade
                     if glow[i].a < 0.02 { glow[i] = .off }
                 }
-
-                let color = showGhost && glow[i].a < theme.ghost.a ? theme.ghost : glow[i]
+                var color = glow[i]
+                if options.background {
+                    let ghost = Self.ghost(theme.ghost, row: r, rows: rows)
+                    if color.a < ghost.a { color = ghost }
+                }
                 guard color.a > 0 else { continue }
                 let v0 = (Float(r) + halfGapY) / Float(rows), v1 = (Float(r) + 1 - halfGapY) / Float(rows)
                 cells.append(LitCell(u0: u0, v0: v0, u1: u1, v1: v1, color: color))
             }
+        }
+
+        for b in 0..<bands {
+            let litRows = Int((frame.levels[b] * Float(rows)).rounded())
+            let peakRow = frame.peaks[b] > 0.02 ? min(rows - 1, max(litRows, Int(frame.peaks[b] * Float(rows)))) : -1
+            // One trail mark per band, over the bar but under the peak cap. A mark below the first row is empty.
+            let mark = options.trail && b < frame.trail.count ? frame.trail[b] * Float(rows) : 0
+            let trailRow = mark >= 1 ? min(rows - 1, Int(mark)) : -1
+            let u0 = squeeze((Double(b) + Double(halfGapX)) / Double(bands))
+            let u1 = squeeze((Double(b) + 1 - Double(halfGapX)) / Double(bands))
+            column(b, u0: u0, u1: u1) { r in
+                let audio = r == peakRow ? theme.peak
+                    : r == trailRow ? theme.trail
+                    : r < litRows ? theme.lit
+                    : .off
+                guard let effect else { return audio }
+                let ink = EffectPattern.accent(effect, band: b, row: r, bands: bands, rows: rows)
+                if ink == .off || (effect.kind.drawsBehindAudio && audio.a > 0) { return audio }
+                return Self.color(of: ink, theme: theme)
+            }
+        }
+
+        if options.sideMeters {
+            let (left, right) = SideMeters.levels(frame, bands: bands)
+            let w = Float(SideMeters.width)
+            for (col, level, u0) in [(bands, left, Float(0)), (bands + 1, right, Float(1) - w)] {
+                let lit = Int((level * Float(rows)).rounded())
+                column(col, u0: u0, u1: u0 + w) { r in r < lit ? SideMeters.color(row: r, rows: rows, theme: theme) : .off }
+            }
+        }
+    }
+
+    static func ghost(_ ghost: RGBA, row: Int, rows: Int) -> RGBA {
+        var g = ghost
+        g.a *= 1 - 0.45 * Float(row) / Float(max(1, rows - 1))
+        return g
+    }
+
+    static func color(of ink: EffectInk, theme: Theme) -> RGBA {
+        switch ink {
+        case .off: .off
+        case .accent1: theme.accents.first ?? theme.peak
+        case .accent2: theme.accents.last ?? theme.peak
+        case .lit: theme.lit
+        case .trail: theme.trail
         }
     }
 }

@@ -34,10 +34,28 @@ public struct SpectrumStyle: Hashable, Codable, Sendable {
     /// The dark gap between neighbouring segments, as a fraction of a column's width and a row's height.
     public var gapX: Double
     public var gapY: Double
+    /// When the music cuts out, peak caps stay where they are for up to this long, then blink out one by one
+    /// instead of falling. 0 lets them fall as usual.
+    public var cutPeakHold: Double
+    /// How fast bars fall right after the music cuts out, in full bars per second.
+    public var cutDecayPerSecond: Double
+    /// Seconds between bass trail steps. Each step the trail moves one band to the right and a new mark,
+    /// at the current bass level, enters at the left. 0 stops the trail.
+    public var trailStep: Double
+
+    public init(bands: Int, rows: Int, tilt: Double, minHz: Double, maxHz: Double, floorDB: Double,
+                attackTime: Double, decayPerSecond: Double, peakHold: TimeInterval, peakFallPerSecond: Double,
+                gapX: Double, gapY: Double, cutPeakHold: Double, cutDecayPerSecond: Double, trailStep: Double) {
+        (self.bands, self.rows, self.tilt, self.minHz, self.maxHz) = (bands, rows, tilt, minHz, maxHz)
+        (self.floorDB, self.attackTime, self.decayPerSecond) = (floorDB, attackTime, decayPerSecond)
+        (self.peakHold, self.peakFallPerSecond, self.gapX, self.gapY) = (peakHold, peakFallPerSecond, gapX, gapY)
+        (self.cutPeakHold, self.cutDecayPerSecond, self.trailStep) = (cutPeakHold, cutDecayPerSecond, trailStep)
+    }
 
     public static let headUnit = SpectrumStyle(
         bands: 32, rows: 20, tilt: 0.45, minHz: 40, maxHz: 16_000, floorDB: -60,
-        attackTime: 0.02, decayPerSecond: 1.6, peakHold: 0.6, peakFallPerSecond: 0.8, gapX: 0.22, gapY: 0.3)
+        attackTime: 0.02, decayPerSecond: 1.6, peakHold: 0.6, peakFallPerSecond: 0.8, gapX: 0.22, gapY: 0.3,
+        cutPeakHold: 1.4, cutDecayPerSecond: 4, trailStep: 0.055)
 }
 
 extension SpectrumStyle {
@@ -57,6 +75,9 @@ extension SpectrumStyle {
         peakFallPerSecond = try c.decodeIfPresent(Double.self, forKey: .peakFallPerSecond) ?? d.peakFallPerSecond
         gapX = try c.decodeIfPresent(Double.self, forKey: .gapX) ?? d.gapX
         gapY = try c.decodeIfPresent(Double.self, forKey: .gapY) ?? d.gapY
+        cutPeakHold = try c.decodeIfPresent(Double.self, forKey: .cutPeakHold) ?? d.cutPeakHold
+        cutDecayPerSecond = try c.decodeIfPresent(Double.self, forKey: .cutDecayPerSecond) ?? d.cutDecayPerSecond
+        trailStep = try c.decodeIfPresent(Double.self, forKey: .trailStep) ?? d.trailStep
     }
 }
 
@@ -93,33 +114,49 @@ public struct Theme: Hashable, Codable, Sendable {
     public var name: String
     public var lit: RGBA
     public var peak: RGBA
-    /// Unlit cells, kept faintly visible like a real LCD.
+    /// Unlit cells, kept faintly visible like a real display. Drawn with the background on. Its alpha must stay
+    /// below 0.3, the point where renderers treat a segment as lit.
     public var ghost: RGBA
+    /// The panel behind the floor, with the background on. It follows the floor's shape and fades out past it.
     public var background: RGBA
     /// Each lit segment's own tight halo. `look.bloom` adds the wide one.
     public var glow: Float
     /// Two colors for effects, picked to stand apart from the audio bars.
     public var accents: [RGBA]
+    /// The bass trail's color. Scene pictures and the power-on animation use it too.
+    public var trail: RGBA
+    /// Side meter colors from the bottom up: normal, loud, and near the top.
+    public var meter: [RGBA]
     public var look: Look
+
+    public init(name: String, lit: RGBA, peak: RGBA, ghost: RGBA, background: RGBA, glow: Float, accents: [RGBA],
+                trail: RGBA, meter: [RGBA] = Theme.defaultMeter, look: Look) {
+        (self.name, self.lit, self.peak, self.ghost, self.background) = (name, lit, peak, ghost, background)
+        (self.glow, self.accents, self.trail, self.meter, self.look) = (glow, accents, trail, meter, look)
+    }
+
+    /// Green, amber, red, like a car stereo's level ladder.
+    public static let defaultMeter = [RGBA(0.15, 0.95, 0.45), RGBA(1, 0.6, 0.1), RGBA(1, 0.15, 0.1)]
 
     /// Each preset has its own look, tuned to its colors. A bright color such as green needs less bloom
     /// than cyan, or the glow swallows the gaps between segments.
     public static let presets: [Theme] = [
-        Theme(name: "Head Unit", lit: RGBA(0.05, 0.85, 1), peak: RGBA(1, 0.18, 0.12), ghost: RGBA(0.05, 0.85, 1, 0.07),
-              background: RGBA(0.03, 0.03, 0.03), glow: 0.45, accents: [RGBA(1, 0.55, 0.1), RGBA(1, 0.2, 0.6)],
-              look: .headUnit),
+        // After the Kenwood DPX-990MD: cyan bars, white peak caps, a red bass trail, and a purple unlit grid.
+        Theme(name: "Head Unit", lit: RGBA(0.05, 0.85, 1), peak: RGBA(0.92, 0.96, 1), ghost: RGBA(0.62, 0.22, 1, 0.16),
+              background: RGBA(0.035, 0.012, 0.05), glow: 0.45, accents: [RGBA(1, 0.55, 0.1), RGBA(1, 0.2, 0.6)],
+              trail: RGBA(1, 0.18, 0.12), look: .headUnit),
         // Vacuum fluorescent displays glow softer and fade slower than an LCD.
-        Theme(name: "Amber VFD", lit: RGBA(1, 0.62, 0.1), peak: RGBA(1, 0.9, 0.6), ghost: RGBA(1, 0.62, 0.1, 0.07),
+        Theme(name: "Amber VFD", lit: RGBA(1, 0.62, 0.1), peak: RGBA(1, 0.9, 0.6), ghost: RGBA(1, 0.62, 0.1, 0.1),
               background: RGBA(0.03, 0.02, 0.01), glow: 0.45, accents: [RGBA(0.3, 0.85, 1), RGBA(1, 1, 0.92)],
-              look: Look(bloom: 0.85, bloomRadius: 13, cornerRadius: 0.4, hotCore: 0.22,
+              trail: RGBA(1, 0.3, 0.08), look: Look(bloom: 0.85, bloomRadius: 13, cornerRadius: 0.4, hotCore: 0.22,
                          afterglow: 0.2, scanlines: 0.06, glass: 0.45)),
-        Theme(name: "Green VFD", lit: RGBA(0.2, 0.95, 0.6), peak: RGBA(0.85, 1, 0.9), ghost: RGBA(0.2, 0.95, 0.6, 0.06),
+        Theme(name: "Green VFD", lit: RGBA(0.2, 0.95, 0.6), peak: RGBA(0.85, 1, 0.9), ghost: RGBA(0.2, 0.95, 0.6, 0.09),
               background: RGBA(0.01, 0.03, 0.02), glow: 0.3, accents: [RGBA(1, 0.65, 0.15), RGBA(1, 1, 0.92)],
-              look: Look(bloom: 0.45, bloomRadius: 9, cornerRadius: 0.35, hotCore: 0.08,
+              trail: RGBA(1, 0.65, 0.15), look: Look(bloom: 0.45, bloomRadius: 9, cornerRadius: 0.35, hotCore: 0.08,
                          afterglow: 0.16, scanlines: 0.04, glass: 0.45)),
-        Theme(name: "Magenta", lit: RGBA(1, 0.25, 0.85), peak: RGBA(0.35, 0.9, 1), ghost: RGBA(1, 0.25, 0.85, 0.07),
-              background: RGBA(0.03, 0.01, 0.03), glow: 0.45, accents: [RGBA(0.3, 0.9, 1), RGBA(1, 0.9, 0.2)],
-              look: Look(bloom: 0.7, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.15,
+        Theme(name: "Magenta", lit: RGBA(1, 0.25, 0.85), peak: RGBA(0.35, 0.9, 1), ghost: RGBA(0.55, 0.2, 1, 0.12),
+              background: RGBA(0.03, 0.01, 0.04), glow: 0.45, accents: [RGBA(0.3, 0.9, 1), RGBA(1, 0.9, 0.2)],
+              trail: RGBA(1, 0.9, 0.2), look: Look(bloom: 0.7, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.15,
                          afterglow: 0.12, scanlines: 0.08, glass: 0.6)),
     ]
 }
@@ -143,6 +180,8 @@ extension Theme {
         background = try c.decode(RGBA.self, forKey: .background)
         glow = try c.decode(Float.self, forKey: .glow)
         accents = try c.decodeIfPresent([RGBA].self, forKey: .accents) ?? [peak, peak]
+        trail = try c.decodeIfPresent(RGBA.self, forKey: .trail) ?? peak
+        meter = try c.decodeIfPresent([RGBA].self, forKey: .meter) ?? Theme.defaultMeter
         look = try c.decodeIfPresent(Look.self, forKey: .look) ?? .headUnit
     }
 }
@@ -151,8 +190,18 @@ extension Theme {
 public struct SpectrumFrame: Sendable, Equatable {
     public var levels: [Float]
     public var peaks: [Float]
+    /// The bass trail: where the bass sat within its recent range a few moments ago, one mark per band. Index 0,
+    /// at the left, is the newest. Marks move one band right per `SpectrumStyle.trailStep` and keep their height.
+    public var trail: [Float]
+
+    public init(levels: [Float], peaks: [Float], trail: [Float]? = nil) {
+        (self.levels, self.peaks) = (levels, peaks)
+        self.trail = trail ?? Array(repeating: 0, count: levels.count)
+    }
+
     public static func silent(bands: Int) -> SpectrumFrame {
-        SpectrumFrame(levels: Array(repeating: 0, count: bands), peaks: Array(repeating: 0, count: bands))
+        let zero = [Float](repeating: 0, count: bands)
+        return SpectrumFrame(levels: zero, peaks: zero, trail: zero)
     }
 }
 
@@ -291,6 +340,10 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     public var deckHidden: Bool
     public var menuBarDisplay: MenuBarDisplay
     public var menuBarWidth: MenuBarWidth
+    /// Red marks that carry the bass level across the floor from left to right, like the DPX-990MD.
+    public var showTrail: Bool
+    /// Level ladders up both sides of the floor. The left follows the low half of the spectrum, the right the high half.
+    public var showSideMeters: Bool
 
     public static let `default`: DeckConfig = {
         var config = DeckConfig(
@@ -298,7 +351,8 @@ public struct DeckConfig: Hashable, Codable, Sendable {
             layout: [PlacedElement(element: .spectrum(.headUnit), rect: .full)],
             frame: nil, opacity: 1, alwaysOnTop: true, clickThrough: false, showBackground: false,
             orientation: .up, frameRate: .smooth, effects: .default, lookAdjustments: [:],
-            deckHidden: false, menuBarDisplay: .barsWhenHidden, menuBarWidth: .wide)
+            deckHidden: false, menuBarDisplay: .barsWhenHidden, menuBarWidth: .wide,
+            showTrail: true, showSideMeters: false)
         config.showsFrequencyLabels = true
         return config
     }()
@@ -323,6 +377,11 @@ public struct DeckConfig: Hashable, Codable, Sendable {
 
     /// The theme with the user's look tweaks applied. This is what gets drawn.
     public var displayTheme: Theme { theme.adjusted(lookAdjustment) }
+
+    /// The switches that change what `DeckScene` draws.
+    public var options: DeckOptions {
+        DeckOptions(background: showBackground, trail: showTrail, sideMeters: showSideMeters)
+    }
 
     /// Share of the deck's height the label strip takes. The spectrum fills the rest.
     public static let labelStripHeight = 0.13
@@ -368,6 +427,8 @@ extension DeckConfig {
         deckHidden = try c.decodeIfPresent(Bool.self, forKey: .deckHidden) ?? d.deckHidden
         menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? d.menuBarDisplay
         menuBarWidth = try c.decodeIfPresent(MenuBarWidth.self, forKey: .menuBarWidth) ?? d.menuBarWidth
+        showTrail = try c.decodeIfPresent(Bool.self, forKey: .showTrail) ?? d.showTrail
+        showSideMeters = try c.decodeIfPresent(Bool.self, forKey: .showSideMeters) ?? d.showSideMeters
         // Before tweaks were per theme, one tweak applied to every theme. It now belongs to the saved theme.
         if let shared = try decoder.container(keyedBy: LegacyKeys.self)
             .decodeIfPresent(LookAdjustment.self, forKey: .lookAdjustment), lookAdjustments.isEmpty {
@@ -376,6 +437,20 @@ extension DeckConfig {
     }
 
     private enum LegacyKeys: String, CodingKey { case lookAdjustment }
+}
+
+/// The deck's on-off choices that change what is drawn.
+public struct DeckOptions: Hashable, Sendable {
+    /// The panel behind the floor and the unlit grid.
+    public var background: Bool
+    public var trail: Bool
+    public var sideMeters: Bool
+
+    public init(background: Bool, trail: Bool, sideMeters: Bool) {
+        (self.background, self.trail, self.sideMeters) = (background, trail, sideMeters)
+    }
+
+    public static let plain = DeckOptions(background: false, trail: false, sideMeters: false)
 }
 
 /// What the menu bar item shows.
