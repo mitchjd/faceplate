@@ -19,6 +19,8 @@ final class DeckController {
     private var started = false
     private var cells: [NWCell] = []
     private let tray = TrayMeter()
+    private var framesDrawn = 0
+    private var smoke: (deadline: Double, done: ([String]) -> Void)?
     private lazy var menu = TrayMenu(deck: self)
 
     enum StartError: Error, CustomStringConvertible {
@@ -123,7 +125,19 @@ final class DeckController {
 
     // MARK: Frames
 
+    /// For checking a build on a machine nobody watches: after `seconds`, reports what the deck did and quits.
+    func smokeTest(after seconds: Double, done: @escaping ([String]) -> Void) {
+        smoke = (nw_now() + seconds, done)
+    }
+
     private func tick(dt: Double) {
+        if let smoke, nw_now() >= smoke.deadline {
+            self.smoke = nil
+            let f = nw_deck_frame(deck)
+            smoke.done(["frames drawn: \(framesDrawn)", "status: \(statusText)",
+                        "window: \(f.x), \(f.y), \(f.width) x \(f.height) at scale \(nw_deck_scale(deck))",
+                        "audio apps: \(AudioApp.running().map(\.name))"])
+        }
         let dt = min(0.1, dt)
         let frame = config.needsAudio ? feed.frame(dt: dt) : .silent(bands: 0)
         if config.menuBarShowsBars { tray.show(frame, theme: config.displayTheme, width: config.menuBarWidth, on: deck) }
@@ -169,6 +183,7 @@ final class DeckController {
         post.glass = look.glass
         post.opacity = Float(config.opacity)
         nw_frame_end(deck, post)
+        framesDrawn += 1
         shown = items
         needsRedraw = false
     }
