@@ -35,7 +35,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@main
         with:
           swift-version: swift-6.2-release
@@ -62,7 +62,7 @@ jobs:
     if: github.ref_type == 'tag' || inputs.mac
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Pick the newest Xcode
         run: |
           ls -d /Applications/Xcode*.app
