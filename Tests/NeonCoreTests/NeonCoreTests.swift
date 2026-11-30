@@ -575,3 +575,62 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     #expect(deck.effects == EffectSettings(enabled: false, frequency: .often, kinds: [.wave, .scan], powerOn: true))
     #expect(deck.spectrumStyle == .headUnit)
 }
+
+// MARK: Settings layout, shared by every platform's settings window and menu bar menu
+
+@Test func everySettingAppearsOnceAndTheMenuOnlyUsesRealSettings() {
+    let ids = SettingsLayout.pages.flatMap(\.groups).flatMap(\.items).map(\.id)
+    #expect(Set(ids).count == ids.count)
+    #expect(SettingsLayout.pages.map(\.id) == SettingsPage.ID.allCases)
+    #expect(SettingsLayout.pages.allSatisfy { !$0.groups.isEmpty && $0.groups.allSatisfy { !$0.items.isEmpty } })
+    for case .setting(let id) in SettingsLayout.trayMenu {
+        #expect(SettingsLayout.item(id) != nil, "\(id)")
+    }
+    // The menu bar menu always offers the way back from click-through, and the way into settings.
+    #expect(SettingsLayout.trayMenu.contains(.setting(.clickThrough)))
+    #expect(SettingsLayout.trayMenu.contains(.openSettings))
+}
+
+@Test func everyControlReadsBackWhatItWrites() {
+    for item in SettingsLayout.pages.flatMap(\.groups).flatMap(\.items) {
+        var config = DeckConfig.default
+        switch item.control {
+        case .toggle(let get, let set):
+            let before = get(config)
+            set(&config, !before)
+            #expect(get(config) == !before, "\(item.title)")
+        case .choice(let options):
+            #expect(item.control.selectedIndex(in: config) != nil, "\(item.title) has no default")
+            for (i, option) in options.enumerated() {
+                option.select(&config)
+                #expect(item.control.selectedIndex(in: config) == i, "\(item.title): \(option.title)")
+                #expect(options.filter { $0.isSelected(config) }.count == 1, "\(item.title): \(option.title)")
+            }
+        case .slider(let get, let set, let range, _):
+            #expect(range.contains(get(config)), "\(item.title)")
+            set(&config, range.lowerBound)
+            #expect(get(config) == range.lowerBound, "\(item.title)")
+        case .button, .platform:
+            break
+        }
+    }
+}
+
+@Test func settingsLayoutControlsChangeTheRightThing() {
+    var config = DeckConfig.default
+    guard case .choice(let schedule) = SettingsLayout.item(.effectSchedule)?.control,
+          case .toggle(_, let setScene) = SettingsLayout.item(.effect(.sunset))?.control,
+          case .slider(_, let setGlow, _, _) = SettingsLayout.item(.glow)?.control,
+          case .button(let reset) = SettingsLayout.item(.resetLook)?.control else {
+        Issue.record("missing controls"); return
+    }
+    schedule[0].select(&config)
+    #expect(!config.effects.enabled)
+    setScene(&config, true)
+    #expect(config.effects.kinds.contains(.sunset))
+    // Look sliders tune the current theme only.
+    setGlow(&config, 0.5)
+    #expect(config.lookAdjustments == [config.theme.name: LookAdjustment(glow: 0.5, afterglow: 1, scanlines: 1)])
+    reset(&config)
+    #expect(config.lookAdjustments.isEmpty)
+}

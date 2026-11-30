@@ -16,11 +16,13 @@ do {
     alert.runModal()
     exit(1)
 }
-let menu = MenuController(deck: deck)
+let settingsWindow = SettingsWindow(deck: deck)
+let menu = MenuController(deck: deck) { settingsWindow.show() }
 deck.onChange = { config in
     settings.decks[0] = config
     SettingsStore.save(settings)
     menu.deckChanged()
+    settingsWindow.model.deckChanged()
 }
 
 /// Opening NeonDeck again from Finder or Launchpad brings the deck back. That's the way in if the
@@ -43,6 +45,11 @@ DispatchQueue.main.async {
 // For checking effects without the menu: `open NeonDeck.app --args -playEffect wave`
 if let raw = UserDefaults.standard.string(forKey: "playEffect"), let kind = EffectKind(rawValue: raw) {
     Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in MainActor.assumeIsolated { deck.playEffect(kind) } }
+}
+
+// For checking the settings window without the menu: `open NeonDeck.app --args -openSettings effects`
+if let raw = UserDefaults.standard.string(forKey: "openSettings") {
+    DispatchQueue.main.async { settingsWindow.show(page: SettingsPage.ID(rawValue: raw)) }
 }
 
 app.run()

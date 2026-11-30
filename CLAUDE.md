@@ -36,8 +36,10 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - **The background panel's shape comes from the renderer.** With the background on, `PostProcess` covers wherever
   the blurred scene has light, so the panel follows the floor and the unlit grid instead of filling the window.
   NeonCore decides what lights. The Windows renderer needs the same blur-and-cover step.
-- **Settings window.** The menu bar keeps the basic options. Finer configuration goes in a settings window when
-  options outgrow the menu.
+- **Settings window.** The menu bar keeps the everyday options (`SettingsLayout.trayMenu`). Everything else is in
+  the settings window. Both are drawn from `SettingsLayout` in NeonCore, so Windows shows the same settings in the
+  same order with its own controls. Open a page directly with `open build/NeonDeck.app --args -openSettings effects`
+  (quit the app first, or the arguments are ignored).
 
 ## Known issues and next steps
 
@@ -46,7 +48,7 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   thread.
 - Safari and other WebKit apps play audio through a shared WebKit process, so they can't be picked on their own.
 - The window can shift 1–3 pt between launches.
-- Roadmap: theme, effect and style import; a clock and track title; the settings window; a downloadable build.
+- Roadmap: theme, effect and style import; a clock and track title; a downloadable build.
 
 ## Architecture: shared core, thin platform layers
 
@@ -75,8 +77,10 @@ draws exactly those items and decides nothing. That's why two platforms show the
 4. **Platform layers stay thin.** Audio capture, window flags, menus, the settings window, hotkeys and the
    OS's "now playing" API are per platform. Keep their logic to calling the OS and mapping the results into
    NeonCore types. Put any rules about what to do with the results in NeonCore.
-5. **Settings live in `DeckConfig`.** Menus and a future settings window only read and write it, so each
-   platform's UI is just controls bound to shared state.
+5. **Settings live in `DeckConfig`, and their layout lives in `SettingsLayout`.** A new setting is a field on
+   `DeckConfig` plus an item in `SettingsLayout`. The menu and settings window draw the layout and only read and
+   write the config, so each platform's UI is just controls bound to shared state. Only what needs the OS, such
+   as the running-app list, is a `PlatformSetting` each platform draws itself.
 6. **Themes, looks and styles are data.** New look parameters go on `Look` or `SpectrumStyle`, with a tolerant
    decoder default, so saved settings and imported themes keep loading.
 
