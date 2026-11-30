@@ -17,7 +17,7 @@ jobs:
           swift-version: swift-6.2-release
           swift-build: 6.2-RELEASE
       - name: Test NeonCore
-        run: swift run NeonCoreTests
+        run: swift test
       - name: Build and pack
         shell: pwsh
         run: scripts\package-windows.ps1 -Version "${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
