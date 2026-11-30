@@ -280,6 +280,12 @@ public struct LookAdjustment: Hashable, Codable, Sendable {
     }
 
     public static let none = LookAdjustment(glow: 1, afterglow: 1, scanlines: 1)
+
+    /// Where a theme's sliders start, and what Reset to Theme Default returns to. Most themes start at 100%.
+    /// Head Unit's glow starts lower: at 100% its bloom softens the gaps between segments.
+    public static func themeDefault(for theme: Theme) -> LookAdjustment {
+        theme.name == "Head Unit" ? LookAdjustment(glow: 0.7, afterglow: 1, scanlines: 1) : .none
+    }
 }
 
 extension Theme {
@@ -358,9 +364,10 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     }()
 
     /// The current theme's tweaks. Each theme keeps its own, so tuning one leaves the others as they were.
+    /// Only a change from the theme's default is saved, so a retuned default reaches decks that never moved it.
     public var lookAdjustment: LookAdjustment {
-        get { lookAdjustments[theme.name] ?? .none }
-        set { lookAdjustments[theme.name] = newValue == .none ? nil : newValue }
+        get { lookAdjustments[theme.name] ?? .themeDefault(for: theme) }
+        set { lookAdjustments[theme.name] = newValue == .themeDefault(for: theme) ? nil : newValue }
     }
 
     /// Audio capture runs while something shows the bars: the deck, or the live menu bar icon.

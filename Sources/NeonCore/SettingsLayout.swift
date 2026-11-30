@@ -65,7 +65,7 @@ public enum SettingsLayout {
             .slider(.glow, "Glow", \.lookAdjustment.glow, range: 0...2, step: 0.05),
             .slider(.afterglow, "Afterglow", \.lookAdjustment.afterglow, range: 0...2, step: 0.05),
             .slider(.scanlines, "Scanlines", \.lookAdjustment.scanlines, range: 0...2, step: 0.05),
-            SettingItem(.resetLook, "Reset to Theme Default", control: .button { $0.lookAdjustment = .none }),
+            SettingItem(.resetLook, "Reset to Theme Default", control: .button { $0.lookAdjustment = .themeDefault(for: $0.theme) }),
         ]),
     ])
 
