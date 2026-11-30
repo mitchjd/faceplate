@@ -385,7 +385,9 @@ private let background = DeckOptions(background: true, trail: false, sideMeters:
 /// NeonCore is shared by the Mac and Windows apps, so it may only import what Swift provides on both.
 @Test func neonCoreImportsOnlyPortableModules() throws {
     let portable: Set<String> = ["Foundation", "Synchronization"]
-    let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/NeonCore")
+    // Built without "..", which Foundation on Windows doesn't resolve when listing a directory.
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let dir = root.appendingPathComponent("Sources").appendingPathComponent("NeonCore")
     let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
     #expect(!files.isEmpty)
     for file in files {
