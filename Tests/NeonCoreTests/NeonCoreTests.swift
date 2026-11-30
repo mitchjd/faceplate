@@ -1009,3 +1009,14 @@ func playing() -> SpectrumFrame { SpectrumFrame(levels: [0.6, 0.5], peaks: [0.6,
     off.handle(.trackChanged("Midnight City"))
     #expect(off.step(dt: dt, audio: playing()) == nil)
 }
+
+@Test func titlesShowForAllAudioOrForTheAppBeingListenedTo() {
+    let spotifyMac = NowPlaying(title: "Song", player: "com.spotify.client")
+    #expect(spotifyMac.matches(.system))
+    #expect(spotifyMac.matches(.app(BundleID("com.spotify.client"))))
+    #expect(!spotifyMac.matches(.app(BundleID("com.apple.Music"))))
+    let spotifyWindows = NowPlaying(title: "Song", player: "Spotify.exe")
+    #expect(spotifyWindows.matches(.app(BundleID("spotify.exe"))))
+    #expect(!spotifyWindows.matches(.app(BundleID("firefox.exe"))))
+    #expect(!NowPlaying(title: "Song", player: "").matches(.app(BundleID("spotify.exe"))))
+}

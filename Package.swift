@@ -33,7 +33,7 @@ targets += [
     // from C++ than through Swift's vtable imports, and dcomp.h is C++ only. It decides nothing about what is shown.
     .target(name: "NeonWin32",
             linkerSettings: ["d3d11", "dxgi", "d3dcompiler", "dcomp", "dwmapi", "ole32", "uuid",
-                             "user32", "gdi32", "shell32", "shcore", "advapi32", "mmdevapi", "version"].map { .linkedLibrary($0) }),
+                             "user32", "gdi32", "shell32", "shcore", "advapi32", "mmdevapi", "version", "runtimeobject"].map { .linkedLibrary($0) }),
     // The Windows app: the deck window, tray icon and menu, settings storage, Open at Login.
     // No @MainActor here: the C layer calls back on the main thread from its own message loop.
     .executableTarget(name: "NeonDeckWindows", dependencies: ["NeonCore", "NeonWin32"],

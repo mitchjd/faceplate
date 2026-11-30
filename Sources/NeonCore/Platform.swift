@@ -42,6 +42,29 @@ public enum CaptureTarget<App: Equatable>: Equatable {
     }
 }
 
+// MARK: Now playing
+
+/// What a player says it is playing. Each platform reads it from the OS: Music and Spotify's notifications
+/// on the Mac, the system media controls on Windows.
+public struct NowPlaying: Hashable, Sendable {
+    public var title: String
+    /// The player: a bundle id on the Mac, an app id such as "Spotify.exe" on Windows.
+    public var player: String
+
+    public init(title: String, player: String) { (self.title, self.player) = (title, player) }
+
+    /// Titles show when the deck listens to all audio, or to the app that's playing. The ids for one app
+    /// don't always match exactly ("spotify.exe" against "Spotify.exe", or an id with more after it), so
+    /// either containing the other counts.
+    public func matches(_ source: AudioSource) -> Bool {
+        guard case .app(let id) = source else { return true }
+        let app = id.raw.lowercased().replacingOccurrences(of: ".exe", with: "")
+        let player = player.lowercased().replacingOccurrences(of: ".exe", with: "")
+        guard !app.isEmpty, !player.isEmpty else { return false }
+        return player.contains(app) || app.contains(player)
+    }
+}
+
 // MARK: Window placement
 
 /// Window frames are in the platform's own points, with y growing up on the Mac and down on Windows.

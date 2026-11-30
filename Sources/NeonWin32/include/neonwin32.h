@@ -135,6 +135,13 @@ NWCapture *nw_capture_start(uint32_t pid, NWSamples callback, void *context, dou
 int32_t nw_capture_alive(NWCapture *capture);
 void nw_capture_stop(NWCapture *capture);
 
+// MARK: Now playing
+
+/// What the system media controls say is playing: the track's title, and the app playing it, such as
+/// "Spotify.exe". Returns 1 while a track plays, else 0. A worker thread checks every two seconds; this
+/// only reads its last answer, so it's cheap to call often.
+int32_t nw_now_playing(char *title, int32_t titleLength, char *app, int32_t appLength);
+
 #ifdef __cplusplus
 }
 #endif
