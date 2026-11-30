@@ -48,11 +48,11 @@ jobs:
       - name: Smoke test the packed app
         shell: pwsh
         run: scripts\smoke-windows.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: build/Faceplate-*-windows-x64.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-smoke
@@ -74,7 +74,7 @@ jobs:
         run: |
           VERSION="${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}" scripts/bundle.sh
           ditto -c -k --keepParent build/Faceplate.app "build/Faceplate-${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}-mac.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mac
           path: build/Faceplate-*-mac.zip
