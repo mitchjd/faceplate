@@ -21,6 +21,7 @@ final class DeckController {
     private let tray = TrayMeter()
     private var framesDrawn = 0
     private var smoke: (deadline: Double, done: ([String]) -> Void)?
+    private var menuAt: Double?
     private lazy var menu = TrayMenu(deck: self)
 
     enum StartError: Error, CustomStringConvertible {
@@ -130,7 +131,14 @@ final class DeckController {
         smoke = (nw_now() + seconds, done)
     }
 
+    /// For screenshots of the menu: opens it after `seconds`, at the mouse pointer.
+    func openMenu(after seconds: Double) { menuAt = nw_now() + seconds }
+
     private func tick(dt: Double) {
+        if let at = menuAt, nw_now() >= at {
+            menuAt = nil
+            menu.show()
+        }
         if let smoke, nw_now() >= smoke.deadline {
             self.smoke = nil
             let f = nw_deck_frame(deck)
