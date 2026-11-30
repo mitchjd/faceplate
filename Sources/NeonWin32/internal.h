@@ -1,5 +1,9 @@
 // Shared by the NeonWin32 sources. Not part of the interface Swift sees.
 #pragma once
+#ifndef UNICODE
+#define UNICODE
+#define _UNICODE
+#endif
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #ifndef _WIN32_WINNT
