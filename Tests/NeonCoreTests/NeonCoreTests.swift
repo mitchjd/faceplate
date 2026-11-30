@@ -634,3 +634,53 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     reset(&config)
     #expect(config.lookAdjustments.isEmpty)
 }
+
+// MARK: Platform rules shared by the Mac and Windows shells
+
+@Test func aChosenAppThatIsntPlayingFallsBackToSystemAudio() {
+    let spotify = BundleID("spotify")
+    let (gone, goneState) = CaptureTarget<Int>.resolve(.app(spotify)) { _ in nil }
+    #expect(gone == .system)
+    #expect(goneState == .sourceGone(spotify))
+    let (found, foundState) = CaptureTarget<Int>.resolve(.app(spotify)) { _ in 42 }
+    #expect(found == .app(42))
+    #expect(foundState == .running(.app(spotify)))
+    #expect(CaptureTarget<Int>.resolve(.system) { _ in 1 }.target == .system)
+}
+
+@Test func statusTextNamesTheAppAndSaysWhenTheDeckIsntListening() {
+    let id = BundleID("spotify")
+    #expect(CaptureState.running(.app(id)).statusText(needsAudio: true) { _ in "Spotify" } == "Listening to Spotify")
+    #expect(CaptureState.sourceGone(id).statusText(needsAudio: true) { _ in "Spotify" } == "Spotify is closed. Showing all audio.")
+    #expect(CaptureState.running(.system).statusText(needsAudio: false) { $0.raw } == "Deck hidden. Not listening.")
+}
+
+@Test func resizingAndTurningKeepTheWindowsCentre() {
+    let f = WindowFrame(x: 100, y: 100, width: 600, height: 200)
+    #expect(f.resized(width: 400, height: 100) == WindowFrame(x: 200, y: 150, width: 400, height: 100))
+    #expect(f.axesSwapped == WindowFrame(x: 300, y: -100, width: 200, height: 600))
+    let screen = WindowFrame(x: 0, y: 0, width: 1000, height: 800)
+    #expect(f.axesSwapped.fitted(in: screen) == WindowFrame(x: 300, y: 0, width: 200, height: 600))
+}
+
+@Test func aNewDeckOpensNearTheBottomWhicheverWayYGrows() {
+    let screen = WindowFrame(x: 0, y: 0, width: 1000, height: 800)
+    #expect(WindowFrame.initial(orientation: .up, visible: screen, yUp: true) == WindowFrame(x: 200, y: 80, width: 600, height: 200))
+    #expect(WindowFrame.initial(orientation: .up, visible: screen, yUp: false) == WindowFrame(x: 200, y: 520, width: 600, height: 200))
+    #expect(WindowFrame.initial(orientation: .left, visible: screen, yUp: false) == WindowFrame(x: 780, y: 100, width: 200, height: 600))
+}
+
+@Test func aWindowNearAPresetSizeMatchesIt() {
+    #expect(DeckSize.matching(width: 610, height: 190, orientation: .up) == .medium)
+    #expect(DeckSize.matching(width: 200, height: 600, orientation: .right) == .medium)
+    #expect(DeckSize.matching(width: 700, height: 250, orientation: .up) == nil)
+}
+
+@Test func menuStepsCoverTheSliderInAFewWholeSteps() {
+    #expect(SettingControl.menuSteps(range: 0.3...1, step: 0.05).count <= 9)
+    let opacity = SettingControl.menuSteps(range: 0.3...1, step: 0.05)
+    #expect(opacity.first == 0.3 && opacity.last == 1)
+    let glow = SettingControl.menuSteps(range: 0...2, step: 0.05)
+    #expect(glow.contains { abs($0 - 1) < 1e-9 })
+    #expect(glow.count <= 9 && glow.last == 2)
+}

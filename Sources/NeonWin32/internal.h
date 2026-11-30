@@ -1,0 +1,44 @@
+// Shared by the NeonWin32 sources. Not part of the interface Swift sees.
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+#include "neonwin32.h"
+
+/// A UTF-8 string as a newly allocated UTF-16 one. Free it with free().
+static inline wchar_t *nw_widen(const char *s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s ? s : "", -1, NULL, 0);
+    wchar_t *w = (wchar_t *)malloc(sizeof(wchar_t) * (n > 0 ? n : 1));
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s ? s : "", -1, w, n); else w[0] = 0;
+    return w;
+}
+
+/// UTF-16 into a UTF-8 buffer, always terminated.
+static inline void nw_narrow(const wchar_t *w, char *out, int outLength) {
+    if (outLength <= 0) return;
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, out, outLength, NULL, NULL);
+    if (n <= 0) out[0] = 0;
+    out[outLength - 1] = 0;
+}
+
+static inline void nw_error(char *error, int32_t length, const char *what, HRESULT hr) {
+    if (error && length > 0) _snprintf_s(error, (size_t)length, _TRUNCATE, "%s (0x%08lX)", what, (unsigned long)hr);
+}
+
+template <class T> static inline void nw_release(T *&p) {
+    if (p) { p->Release(); p = nullptr; }
+}
+
+struct NWRenderer;
+NWRenderer *nw_renderer_create(HWND hwnd, char *error, int32_t errorLength);
+void nw_renderer_destroy(NWRenderer *r);
+int32_t nw_renderer_begin(NWRenderer *r);
+void nw_renderer_cells(NWRenderer *r, NWViewport viewport, const NWCell *cells, int32_t count, NWCellStyle style);
+void nw_renderer_labels(NWRenderer *r, NWViewport viewport, const char *texts, const double *positions, int32_t count,
+                        const float color[4], int32_t orientation);
+void nw_renderer_end(NWRenderer *r, NWPost post);
