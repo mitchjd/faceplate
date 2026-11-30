@@ -51,7 +51,6 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   font on the perspective floor, into `docs/brand/`: the README's wordmark for light and dark pages,
   `Faceplate.icns` on a plain dark rounded square (macOS 26 puts any other shape inside a grey one) and a
   transparent `Faceplate.ico`, which `scripts/package-windows.ps1` links into the exe through `Faceplate.rc`.
-
 - **Swift, not Rust.** A Rust and wgpu prototype (`../neondeck-rs`, findings in its README) drew the same look
   but used about 17% CPU against Swift's 12% at 60 fps. Nearly all of the difference was wgpu's per-frame
   overhead. Windows is Swift sharing FaceplateCore, with Direct3D drawing.
