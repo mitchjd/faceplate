@@ -103,6 +103,17 @@ final class DeckController {
 
     func playEffect(_ kind: EffectKind) { effects.start(kind) }
 
+    /// Plays the power-off animation, then calls `done`. Calls it at once when there's nothing to show.
+    func powerOff(then done: @escaping () -> Void) {
+        guard quitAt == nil else { return }
+        let wait = config.deckHidden ? 0 : effects.powerOff()
+        guard wait > 0 else { return done() }
+        // A little longer, so the last segments' afterglow fades out too.
+        quitAt = (nw_now() + wait + 0.2, done)
+    }
+
+    private var quitAt: (deadline: Double, done: () -> Void)?
+
     var statusText: String { feed.state.statusText(needsAudio: config.needsAudio, name: AudioApp.name(of:)) }
 
     // MARK: Window
@@ -139,6 +150,10 @@ final class DeckController {
     func openMenu(after seconds: Double) { menuAt = nw_now() + seconds }
 
     private func tick(dt: Double) {
+        if let quitAt, nw_now() >= quitAt.deadline {
+            self.quitAt = nil
+            quitAt.done()
+        }
         if let at = menuAt, nw_now() >= at {
             menuAt = nil
             menu.show()

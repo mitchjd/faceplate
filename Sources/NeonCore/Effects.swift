@@ -12,6 +12,11 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     case ripple
     /// The start-up show: pulsing columns, the floor filling in two colors, then stripes clearing it front to back.
     case powerOn
+    /// Two arms spin out from the middle of the floor until they fill it, then clear from the middle out.
+    case spiral
+    /// The goodbye: the floor flashes, folds to one line across the middle, and that shrinks to a point.
+    /// It hides the bars while it plays.
+    case powerOff
     /// Scene pictures: a picture in the trail color fills the back of the floor while the bars play in front.
     case skyline, mountains, sunset
 
@@ -22,6 +27,8 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .sparkle: "Sparkle"
         case .ripple: "Ripple"
         case .powerOn: "Power On"
+        case .spiral: "Spiral"
+        case .powerOff: "Power Off"
         case .skyline: "Skyline"
         case .mountains: "Mountains"
         case .sunset: "Sunset"
@@ -36,6 +43,8 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .sparkle: 2.5
         case .ripple: 2.2
         case .powerOn: 4.0
+        case .spiral: 2.8
+        case .powerOff: 1.1
         case .skyline, .mountains, .sunset: 7.0
         }
     }
@@ -43,7 +52,12 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     /// The bars stay in front of a scene picture. Every other effect draws over the bars.
     public var drawsBehindAudio: Bool { ScenePicture.of(self) != nil }
 
+    /// Cells the effect leaves dark show nothing, not the bars underneath.
+    public var hidesAudio: Bool { self == .powerOff }
+
     public static let sweeps: [EffectKind] = [.wave, .scan, .sparkle, .ripple]
+    /// One of these, picked at random, plays when the deck starts and when its source changes.
+    public static let intros: [EffectKind] = [.powerOn, .spiral]
     public static let scenes: [EffectKind] = [.skyline, .mountains, .sunset]
 }
 
@@ -52,6 +66,8 @@ public enum EffectInk: Hashable, Sendable {
     case off, accent1, accent2
     /// The theme's bar color.
     case lit
+    /// The theme's peak cap color.
+    case peak
     /// The theme's trail color.
     case trail
 }
@@ -88,11 +104,15 @@ public struct EffectSettings: Hashable, Codable, Sendable {
     public var frequency: EffectFrequency
     /// Which kinds may play at random. An empty set plays nothing.
     public var kinds: Set<EffectKind>
-    /// Plays the power-on animation when the deck starts and when the audio source changes.
-    public var powerOn: Bool
+    /// The intros that may play when the deck starts and when the audio source changes, one at random.
+    /// An empty set plays none.
+    public var intros: Set<EffectKind>
+    /// Plays the power-off animation when NeonDeck quits.
+    public var powerOff: Bool
 
-    public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>, powerOn: Bool = true) {
-        (self.enabled, self.frequency, self.kinds, self.powerOn) = (enabled, frequency, kinds, powerOn)
+    public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>,
+                intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true) {
+        (self.enabled, self.frequency, self.kinds, self.intros, self.powerOff) = (enabled, frequency, kinds, intros, powerOff)
     }
 
     /// Scene pictures are left out until the user picks them.
@@ -115,8 +135,14 @@ extension EffectSettings {
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
         frequency = try c.decodeIfPresent(EffectFrequency.self, forKey: .frequency) ?? d.frequency
         kinds = try c.decodeIfPresent(Set<EffectKind>.self, forKey: .kinds) ?? d.kinds
-        powerOn = try c.decodeIfPresent(Bool.self, forKey: .powerOn) ?? d.powerOn
+        // Before there was a choice of intros, one switch turned the power-on animation on or off.
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        let powerOn = try legacy.decodeIfPresent(Bool.self, forKey: .powerOn) ?? true
+        intros = try c.decodeIfPresent(Set<EffectKind>.self, forKey: .intros) ?? (powerOn ? d.intros : [])
+        powerOff = try c.decodeIfPresent(Bool.self, forKey: .powerOff) ?? d.powerOff
     }
+
+    private enum LegacyKeys: String, CodingKey { case powerOn }
 }
 
 /// One effect in progress.
@@ -151,6 +177,10 @@ public struct EffectScheduler: Sendable {
     public private(set) var active: ActiveEffect?
     private var rng: SplitMix64
     private var untilNext: Double = 0
+    /// The last intro played, so the next one differs when there is a choice.
+    private var lastIntro: EffectKind?
+    /// Powering off: the last frame stays dark until the app quits.
+    private var poweredOff = false
 
     public init(settings: EffectSettings, seed: UInt64) {
         self.settings = settings
@@ -162,7 +192,8 @@ public struct EffectScheduler: Sendable {
     public mutating func step(dt: Double) -> ActiveEffect? {
         if var effect = active {
             effect.progress += dt / effect.kind.duration
-            active = effect.progress < 1 ? effect : nil
+            if poweredOff { effect.progress = min(1, effect.progress) }
+            active = effect.progress < 1 || poweredOff ? effect : nil
             return active
         }
         guard settings.enabled, !settings.kinds.isEmpty else { return nil }
@@ -173,16 +204,31 @@ public struct EffectScheduler: Sendable {
         return active
     }
 
-    /// Plays the power-on animation when the deck starts or its source changes, if the user wants it.
+    /// Plays an intro when the deck starts or its source changes: one of the user's picks, at random, and not
+    /// the one played last time when there's a choice.
     public mutating func handle(_ event: DeckEvent) {
         switch event {
         case .launched, .sourceChanged:
-            if settings.powerOn { start(.powerOn) }
+            var choices = EffectKind.intros.filter(settings.intros.contains)
+            if choices.count > 1, let lastIntro { choices.removeAll { $0 == lastIntro } }
+            guard let pick = choices.randomElement(using: &rng) else { return }
+            lastIntro = pick
+            start(pick)
         }
+    }
+
+    /// Plays the power-off animation, if the user wants it, and holds its dark last frame from then on.
+    /// Returns how long to wait before quitting: 0 when there's no animation.
+    public mutating func powerOff() -> Double {
+        guard settings.powerOff else { return 0 }
+        start(.powerOff)
+        poweredOff = true
+        return EffectKind.powerOff.duration
     }
 
     /// Starts an effect now, whether or not effects are enabled. Used by "Play Effect Now".
     public mutating func start(_ kind: EffectKind) {
+        guard !poweredOff else { return }
         active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next())
         untilNext = nextGap()
     }
@@ -240,8 +286,49 @@ public enum EffectPattern {
             return .off
         case .powerOn:
             return powerOn(p, band: band, row: row, bands: bands, rows: rows)
+        case .spiral:
+            return spiral(p, u: u, v: v)
+        case .powerOff:
+            return powerOff(p, u: u, v: v, bands: bands, rows: rows)
         case .skyline, .mountains, .sunset:
             return ScenePicture.of(e.kind)!.ink(progress: p, u: u, row: row, rows: rows)
+        }
+    }
+
+    /// The floor is about three times as wide as it is deep, so distances across count for more.
+    private static func spiral(_ p: Double, u: Double, v: Double) -> EffectInk {
+        let dx = (u - 0.5) * 2.6, dy = (v - 0.5) * 1.2
+        let r = (dx * dx + dy * dy).squareRoot()
+        let farthest = (1.3 * 1.3 + 0.6 * 0.6).squareRoot()
+        // The arms reach out over the first 45%, and the middle clears from 60% on.
+        let reach = min(1, p / 0.45) * farthest * 1.05
+        let cleared = max(0, (p - 0.6) / 0.4) * farthest * 1.05
+        guard r <= reach, r >= cleared else { return .off }
+        // Turns of the arm: around the middle, less a twist that grows outward, plus a steady spin.
+        let turn = atan2(dy, dx) / (2 * .pi) - r * 0.9 + p * 1.8
+        let twice = turn * 2
+        guard twice - twice.rounded(.down) < 0.4 else { return .off }
+        // Near the growing edge the arms burn white.
+        if reach < farthest, reach - r < 0.08 { return .peak }
+        return Int(twice.rounded(.down)) & 1 == 0 ? .accent1 : .accent2
+    }
+
+    /// Like an old tube set switching off: a flash, a fold to one line, and a shrink to a point.
+    private static func powerOff(_ p: Double, u: Double, v: Double, bands: Int, rows: Int) -> EffectInk {
+        let halfRow = 0.5 / Double(rows), halfBand = 0.5 / Double(bands)
+        switch p {
+        case ..<0.12:
+            return .lit
+        case ..<0.55:
+            // Top and bottom close in on the middle row.
+            let q = (p - 0.12) / 0.43
+            return abs(v - 0.5) <= (1 - q) * 0.5 + halfRow ? (abs(v - 0.5) <= halfRow * 2 ? .peak : .lit) : .off
+        case ..<0.9:
+            // The line shrinks from both ends.
+            let q = (p - 0.55) / 0.35
+            return abs(v - 0.5) <= halfRow * 2 && abs(u - 0.5) <= (1 - q) * 0.5 + halfBand ? .peak : .off
+        default:
+            return .off
         }
     }
 

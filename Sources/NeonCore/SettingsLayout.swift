@@ -77,9 +77,10 @@ public enum SettingsLayout {
         SettingsGroup(title: "Styles", items: EffectKind.sweeps.map(effectToggle)),
         SettingsGroup(title: "Scene Pictures", footer: "A picture appears behind the bars now and then.",
                       items: EffectKind.scenes.map(effectToggle)),
+        SettingsGroup(title: "Intro", footer: "One of these plays at random when NeonDeck starts and when you change what it listens to.",
+                      items: EffectKind.intros.map(introToggle)),
         SettingsGroup(title: "Animations", items: [
-            .toggle(.powerOn, "Power-On Animation", \.effects.powerOn,
-                    detail: "Plays when NeonDeck starts and when you change what it listens to."),
+            .toggle(.powerOff, "Power-Off Animation", \.effects.powerOff, detail: "Plays when you quit NeonDeck."),
             SettingItem(.playEffect, "Play Now", control: .platform(.playEffect)),
         ]),
     ])
@@ -92,6 +93,14 @@ public enum SettingsLayout {
                     detail: "A full menu bar hides icons that don't fit, so wider costs room."),
         ]),
     ])
+
+    private static func introToggle(_ kind: EffectKind) -> SettingItem {
+        SettingItem(.intro(kind), kind.displayName, control: .toggle(
+            get: { $0.effects.intros.contains(kind) },
+            set: { config, on in
+                if on { config.effects.intros.insert(kind) } else { config.effects.intros.remove(kind) }
+            }))
+    }
 
     private static func effectToggle(_ kind: EffectKind) -> SettingItem {
         SettingItem(.effect(kind), kind.displayName, control: .toggle(
@@ -126,7 +135,7 @@ public enum SettingID: Hashable, Sendable {
     case audioSource, alwaysOnTop, clickThrough, opacity, size, orientation, openAtLogin, frameRate
     case theme, showBackground, frequencyLabels, bassTrail, sideMeters
     case glow, afterglow, scanlines, resetLook
-    case effectSchedule, effect(EffectKind), powerOn, playEffect
+    case effectSchedule, effect(EffectKind), intro(EffectKind), powerOff, playEffect
     case menuBarDisplay, menuBarWidth
 }
 

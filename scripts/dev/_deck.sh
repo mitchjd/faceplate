@@ -37,7 +37,7 @@ k.update({"orientation": "up", "frame": {"x": 300, "y": 400, "width": 600, "heig
           "source": {"system": {}}, "opacity": 1, "theme": {"name": theme}, "frameRate": fps, "deckHidden": False,
           "lookAdjustments": {theme: {"glow": glow, "afterglow": 1, "scanlines": 1}}, "menuBarDisplay": "icon"})
 k["effects"]["enabled"] = False
-k["effects"]["powerOn"] = False
+k["effects"]["intros"] = []
 # DECK_EXTRA='{"showSideMeters": true}' sets any other deck field for this run.
 k.update(json.loads(extra or "{}"))
 p["settings"] = json.dumps(s).encode(); plistlib.dump(p, open(f"{out}/test.plist", "wb"))

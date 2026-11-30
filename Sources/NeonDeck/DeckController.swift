@@ -151,6 +151,14 @@ final class DeckController: NSObject, NSWindowDelegate {
 
     func playEffect(_ kind: EffectKind) { effects.start(kind) }
 
+    /// Plays the power-off animation, then calls `done`. Calls it at once when there's nothing to show.
+    func powerOff(then done: @escaping @MainActor () -> Void) {
+        let wait = config.deckHidden ? 0 : effects.powerOff()
+        guard wait > 0 else { return done() }
+        // A little longer, so the last segments' afterglow fades out too.
+        Timer.scheduledTimer(withTimeInterval: wait + 0.2, repeats: false) { _ in MainActor.assumeIsolated { done() } }
+    }
+
     /// The preset the window matches right now, if any. The user can still drag to any size in between.
     var currentSize: DeckSize? {
         DeckSize.matching(width: panel.frame.width, height: panel.frame.height, orientation: config.orientation)

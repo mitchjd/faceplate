@@ -35,7 +35,7 @@ final class TrayMenu {
                     }
                 }
             case .quit:
-                item(root, "Quit NeonDeck") { nw_quit() }
+                item(root, "Quit NeonDeck") { [deck] in deck.powerOff { nw_quit() } }
             case .separator:
                 nw_menu_separator(root)
             }

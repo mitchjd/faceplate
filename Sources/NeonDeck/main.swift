@@ -32,6 +32,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { deck.update { $0.deckHidden = false } }
         return false
     }
+
+    /// Quitting plays the power-off animation first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            guard !quitting else { return .terminateLater }
+            quitting = true
+            deck.powerOff { NSApp.reply(toApplicationShouldTerminate: true) }
+            return .terminateLater
+        }
+    }
+
+    private var quitting = false
 }
 let appDelegate = AppDelegate()
 app.delegate = appDelegate
