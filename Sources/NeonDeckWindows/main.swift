@@ -26,6 +26,11 @@ if let i = arguments.firstIndex(of: "-playEffect"), i + 1 < arguments.count, let
     deck.playEffect(kind)
 }
 
+// For screenshots of the menu: `NeonDeck.exe -openMenu 2` opens it after 2 seconds.
+if let i = arguments.firstIndex(of: "-openMenu"), i + 1 < arguments.count, let delay = Double(arguments[i + 1]) {
+    deck.openMenu(after: delay)
+}
+
 // For CI: `NeonDeck.exe -smoke 8 report.txt` writes a short report after 8 seconds and quits.
 if let i = arguments.firstIndex(of: "-smoke"), i + 2 < arguments.count, let seconds = Double(arguments[i + 1]) {
     let report = arguments[i + 2]
