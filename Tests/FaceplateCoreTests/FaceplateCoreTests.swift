@@ -652,12 +652,12 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
 // MARK: Settings layout, shared by every platform's settings window and menu bar menu
 
 @Test func everySettingAppearsOnceAndTheMenuOnlyUsesRealSettings() {
-    let ids = SettingsLayout.pages.flatMap(\.groups).flatMap(\.items).map(\.id)
+    let ids = SettingsLayout.pages(for: .default).flatMap(\.groups).flatMap(\.items).map(\.id)
     #expect(Set(ids).count == ids.count)
-    #expect(SettingsLayout.pages.map(\.id) == SettingsPage.ID.allCases)
-    #expect(SettingsLayout.pages.allSatisfy { !$0.groups.isEmpty && $0.groups.allSatisfy { !$0.items.isEmpty } })
+    #expect(SettingsLayout.pages(for: .default).map(\.id) == SettingsPage.ID.allCases)
+    #expect(SettingsLayout.pages(for: .default).allSatisfy { !$0.groups.isEmpty && $0.groups.allSatisfy { !$0.items.isEmpty } })
     for case .setting(let id) in SettingsLayout.trayMenu {
-        #expect(SettingsLayout.item(id) != nil, "\(id)")
+        #expect(SettingsLayout.item(id, in: .default) != nil, "\(id)")
     }
     // The menu bar menu always offers the way back from click-through, and the way into settings.
     #expect(SettingsLayout.trayMenu.contains(.setting(.clickThrough)))
@@ -665,7 +665,7 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
 }
 
 @Test func everyControlReadsBackWhatItWrites() {
-    for item in SettingsLayout.pages.flatMap(\.groups).flatMap(\.items) {
+    for item in SettingsLayout.pages(for: .default).flatMap(\.groups).flatMap(\.items) {
         var config = DeckConfig.default
         switch item.control {
         case .toggle(let get, let set):
@@ -691,10 +691,10 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
 
 @Test func settingsLayoutControlsChangeTheRightThing() {
     var config = DeckConfig.default
-    guard case .choice(let schedule) = SettingsLayout.item(.effectSchedule)?.control,
-          case .toggle(_, let setScene) = SettingsLayout.item(.effect(.sunset))?.control,
-          case .slider(_, let setGlow, _, _) = SettingsLayout.item(.glow)?.control,
-          case .button(let reset) = SettingsLayout.item(.resetLook)?.control else {
+    guard case .choice(let schedule) = SettingsLayout.item(.effectSchedule, in: .default)?.control,
+          case .toggle(_, let setScene) = SettingsLayout.item(.effect(.sunset), in: .default)?.control,
+          case .slider(_, let setGlow, _, _) = SettingsLayout.item(.glow, in: .default)?.control,
+          case .button(let reset) = SettingsLayout.item(.resetLook, in: .default)?.control else {
         Issue.record("missing controls"); return
     }
     schedule[0].select(&config)
@@ -825,7 +825,7 @@ func pulsingBass(_ a: inout SpectrumAnalyzer, seconds: Double) -> SpectrumFrame 
     // Moving the slider to 100% is a tweak now, and is kept.
     deck.lookAdjustment.glow = 1
     #expect(deck.lookAdjustment.glow == 1)
-    guard case .button(let reset) = SettingsLayout.item(.resetLook)?.control else { Issue.record("no reset"); return }
+    guard case .button(let reset) = SettingsLayout.item(.resetLook, in: .default)?.control else { Issue.record("no reset"); return }
     reset(&deck)
     #expect(deck.lookAdjustment.glow == 0.7)
     // Other themes start at 100%.

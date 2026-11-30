@@ -3,9 +3,12 @@ import Foundation
 /// What the settings window and the menu bar menu show, as data. Every platform draws these same pages and
 /// the same menu with its own controls, so the Mac and Windows apps offer the same settings in the same order.
 /// Controls read and write `DeckConfig` only. Things only the OS can provide, such as the list of running apps,
-/// are `PlatformSetting`s that each platform fills in.
+/// are `PlatformSetting`s that each platform fills in. Some pages list what the user imported, so the pages
+/// depend on the config: draw them again when it changes.
 public enum SettingsLayout {
-    public static let pages: [SettingsPage] = [general, display, look, effects, menuBar]
+    public static func pages(for config: DeckConfig) -> [SettingsPage] {
+        [general, display(config), look, effects(config), menuBar]
+    }
 
     /// The menu bar menu: the everyday settings. Everything else is in the settings window.
     public static let trayMenu: [TrayEntry] = [
@@ -17,8 +20,8 @@ public enum SettingsLayout {
     ]
 
     /// Every setting, by id.
-    public static func item(_ id: SettingID) -> SettingItem? {
-        pages.lazy.flatMap(\.groups).flatMap(\.items).first { $0.id == id }
+    public static func item(_ id: SettingID, in config: DeckConfig) -> SettingItem? {
+        pages(for: config).lazy.flatMap(\.groups).flatMap(\.items).first { $0.id == id }
     }
 
     // MARK: Pages
@@ -45,10 +48,18 @@ public enum SettingsLayout {
         ]),
     ])
 
-    static let display = SettingsPage(id: .display, title: "Display", groups: [
+    static func display(_ config: DeckConfig) -> SettingsPage { SettingsPage(id: .display, title: "Display", groups: [
         SettingsGroup(title: "Theme", items: [
-            .choice(.theme, "Theme", \.theme, Theme.presets.map { ($0.name, $0) }),
-        ]),
+            // By name: an imported theme imported again with new colors is still the one picked.
+            SettingItem(.theme, "Theme", control: .choice(config.themes.map { theme in
+                SettingOption(title: theme.name, isSelected: { $0.theme.name == theme.name }, select: { $0.theme = theme })
+            })),
+        ] + (config.importedStyles.isEmpty ? [] : [
+            SettingItem(.style, "Display Style", control: .choice(config.styles.map { named in
+                SettingOption(title: named.name, isSelected: { $0.spectrumStyle == named.style },
+                              select: { $0.spectrumStyle = named.style })
+            }), detail: "How many bars and segments, and how they move."),
+        ])),
         SettingsGroup(title: "On the Deck", items: [
             .toggle(.showBackground, "Background", \.showBackground,
                     detail: "A dark glass panel shaped like the floor, with the unlit grid glowing behind the bars."),
@@ -64,7 +75,20 @@ public enum SettingsLayout {
             .toggle(.trackTitles, "Track Titles", \.effects.trackTitles,
                     detail: "Scrolls each new track's title across the deck, from players that share what's playing."),
         ]),
-    ])
+        SettingsGroup(title: "Shared Themes", items: [
+            SettingItem(.library, "Import or Export", control: .platform(.library),
+                        detail: "Import themes, display styles and scene pictures from a Faceplate file, or save the current theme as one to share."),
+        ] + config.importedThemes.map { theme in
+            SettingItem(.removeTheme(theme.name), "Remove Theme \u{201C}\(theme.name)\u{201D}",
+                        control: .button { $0.removeTheme(named: theme.name) })
+        } + config.importedStyles.map { style in
+            SettingItem(.removeStyle(style.name), "Remove Style \u{201C}\(style.name)\u{201D}",
+                        control: .button { $0.removeStyle(named: style.name) })
+        } + config.effects.pictures.map { picture in
+            SettingItem(.removePicture(picture.name), "Remove Picture \u{201C}\(picture.name)\u{201D}",
+                        control: .button { $0.removePicture(named: picture.name) })
+        }),
+    ]) }
 
     static let look = SettingsPage(id: .look, title: "Look", groups: [
         SettingsGroup(title: nil, footer: "Each theme keeps its own look. 100% is the theme as designed.", items: [
@@ -75,7 +99,7 @@ public enum SettingsLayout {
         ]),
     ])
 
-    static let effects = SettingsPage(id: .effects, title: "Effects", groups: [
+    static func effects(_ config: DeckConfig) -> SettingsPage { SettingsPage(id: .effects, title: "Effects", groups: [
         SettingsGroup(title: "Random Effects", items: [
             .choice(.effectSchedule, "How Often", \.effects.schedule,
                     [("Off", nil)] + EffectFrequency.allCases.map { ($0.displayName, $0) }),
@@ -84,7 +108,7 @@ public enum SettingsLayout {
         ]),
         SettingsGroup(title: "Styles", items: EffectKind.sweeps.map(effectToggle)),
         SettingsGroup(title: "Scene Pictures", footer: "A picture appears behind the bars now and then.",
-                      items: EffectKind.scenes.map(effectToggle)),
+                      items: EffectKind.scenes.map(effectToggle) + config.effects.pictures.map(pictureToggle)),
         SettingsGroup(title: "Intro", footer: "One of these plays at random when Faceplate starts and when you change what it listens to.",
                       items: EffectKind.intros.map(introToggle)),
         SettingsGroup(title: "Demo Mode", items: [
@@ -95,7 +119,7 @@ public enum SettingsLayout {
             .toggle(.powerOff, "Power-Off Animation", \.effects.powerOff, detail: "Plays when you quit Faceplate."),
             SettingItem(.playEffect, "Play Now", control: .platform(.playEffect)),
         ]),
-    ])
+    ]) }
 
     static let menuBar = SettingsPage(id: .menuBar, title: "Menu Bar", groups: [
         SettingsGroup(title: nil, items: [
@@ -111,6 +135,15 @@ public enum SettingsLayout {
             get: { $0.effects.intros.contains(kind) },
             set: { config, on in
                 if on { config.effects.intros.insert(kind) } else { config.effects.intros.remove(kind) }
+            }))
+    }
+
+    private static func pictureToggle(_ picture: ScenePicture) -> SettingItem {
+        let name = picture.name
+        return SettingItem(.picture(name), name, control: .toggle(
+            get: { !$0.effects.picturesOff.contains(name) },
+            set: { config, on in
+                if on { config.effects.picturesOff.remove(name) } else { config.effects.picturesOff.insert(name) }
             }))
     }
 
@@ -145,7 +178,8 @@ public struct SettingsGroup: Sendable {
 
 public enum SettingID: Hashable, Sendable {
     case audioSource, alwaysOnTop, clickThrough, opacity, size, orientation, openAtLogin, frameRate
-    case theme, showBackground, frequencyLabels, bassTrail, sideMeters, clock, trackTitles, demo
+    case theme, style, showBackground, frequencyLabels, bassTrail, sideMeters, clock, trackTitles, demo
+    case library, removeTheme(String), removeStyle(String), removePicture(String), picture(String)
     case glow, afterglow, scanlines, resetLook
     case effectSchedule, followMusic, effect(EffectKind), intro(EffectKind), powerOff, playEffect
     case menuBarDisplay, menuBarWidth
@@ -219,8 +253,10 @@ public enum PlatformSetting: Sendable {
     case windowSize
     /// The OS's own login items.
     case openAtLogin
-    /// Buttons that play each `EffectKind` once.
+    /// Buttons that play each of `EffectSettings.playable` once.
     case playEffect
+    /// Import a `FaceplateFile` the user picks, and export the current theme as one. The OS supplies the file dialogs.
+    case library
 }
 
 /// One line of the menu bar menu.

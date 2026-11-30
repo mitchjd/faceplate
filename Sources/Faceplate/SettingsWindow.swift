@@ -74,7 +74,7 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $model.page) {
-            ForEach(SettingsLayout.pages) { page in
+            ForEach(SettingsLayout.pages(for: model.config)) { page in
                 PageView(page: page, model: model)
                     .tabItem { Label(page.title, systemImage: Self.symbol(page.id)) }
                     .tag(page.id)
@@ -190,11 +190,18 @@ private struct SettingRow: View {
         case .playEffect:
             LabeledContent {
                 Menu("Choose an Effect") {
-                    ForEach(EffectKind.playable, id: \.self) { kind in
-                        Button(kind.displayName) { model.deck.playEffect(kind) }
+                    ForEach(model.config.effects.playable, id: \.self) { effect in
+                        Button(effect.displayName) { model.deck.playEffect(effect) }
                     }
                 }
                 .fixedSize()
+            } label: { label }
+        case .library:
+            LabeledContent {
+                HStack {
+                    Button("Import…") { SharedFiles.importFile(into: model.deck) }
+                    Button("Export…") { SharedFiles.export(from: model.deck) }
+                }
             } label: { label }
         }
     }

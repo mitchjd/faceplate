@@ -52,9 +52,18 @@ app.delegate = appDelegate
 // so the deck keeps drawing while the system audio permission prompt waits.
 DispatchQueue.main.async { deck.start() }
 
-// For checking effects without the menu: `open Faceplate.app --args -playEffect wave`
-if let raw = UserDefaults.standard.string(forKey: "playEffect"), let kind = EffectKind(rawValue: raw) {
-    Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in MainActor.assumeIsolated { deck.playEffect(kind) } }
+
+// For checking imports without the open panel: `open Faceplate.app --args -importFile /path/to/file.faceplate.json`.
+// It changes the saved settings, as importing from Settings does.
+if let path = UserDefaults.standard.string(forKey: "importFile"),
+   let file = try? FaceplateFile.parse(Data(contentsOf: URL(fileURLWithPath: path))) {
+    deck.update { $0.importing(file) }
+}
+
+// For checking effects without the menu: `open Faceplate.app --args -playEffect wave`. An imported picture plays by name.
+if let raw = UserDefaults.standard.string(forKey: "playEffect"),
+   let effect = EffectKind(rawValue: raw).map(PlayableEffect.kind) ?? deck.config.effects.pictures.first(where: { $0.name == raw }).map(PlayableEffect.picture) {
+    Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in MainActor.assumeIsolated { deck.playEffect(effect) } }
 }
 
 // For checking the settings window without the menu: `open Faceplate.app --args -openSettings effects`

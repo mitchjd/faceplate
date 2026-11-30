@@ -48,7 +48,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             case .showHideDeck:
                 menu.addItem(ActionItem(config.deckHidden ? "Show Deck" : "Hide Deck") { [deck] in deck.update { $0.deckHidden.toggle() } })
             case .setting(let id):
-                if let item = SettingsLayout.item(id) { add(item, to: menu, config: config) }
+                if let item = SettingsLayout.item(id, in: config) { add(item, to: menu, config: config) }
             case .platform(let setting):
                 add(setting, title: nil, to: menu, config: config)
             case .openSettings:
@@ -115,10 +115,13 @@ final class MenuController: NSObject, NSMenuDelegate {
             menu.addItem(ToggleItem(title ?? "Open at Login", on: LoginItem.isEnabled) { LoginItem.toggle() })
         case .playEffect:
             let sub = NSMenu()
-            for kind in EffectKind.playable {
-                sub.addItem(ActionItem(kind.displayName) { [deck] in deck.playEffect(kind) })
+            for effect in config.effects.playable {
+                sub.addItem(ActionItem(effect.displayName) { [deck] in deck.playEffect(effect) })
             }
             menu.addItem(submenu(title ?? "Play Now", sub))
+        case .library:
+            menu.addItem(ActionItem("Import Themes…") { [deck] in SharedFiles.importFile(into: deck) })
+            menu.addItem(ActionItem("Export Current Theme…") { [deck] in SharedFiles.export(from: deck) })
         }
     }
 

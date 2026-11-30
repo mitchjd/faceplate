@@ -81,6 +81,33 @@ extension SpectrumStyle {
     }
 }
 
+/// A display style with a name, so it can be picked, shared and imported. Encoded flat: the name beside the
+/// style's own fields.
+public struct NamedStyle: Hashable, Codable, Sendable {
+    public var name: String
+    public var style: SpectrumStyle
+
+    public init(name: String, style: SpectrumStyle) { (self.name, self.style) = (name, style) }
+
+    private enum CodingKeys: String, CodingKey { case name }
+
+    public init(from decoder: Decoder) throws {
+        name = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .name) ?? ""
+        style = try SpectrumStyle(from: decoder)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try style.encode(to: encoder)
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+    }
+}
+
+extension SpectrumStyle {
+    /// The built-in styles.
+    public static let presets = [NamedStyle(name: "Head Unit", style: .headUnit)]
+}
+
 /// How lit segments render: the neon finish. Part of a theme, so imported themes can restyle it.
 /// The drawing passes (cells, then bloom, then glass) are fixed. These values tune each pass.
 public struct Look: Hashable, Codable, Sendable {
@@ -392,6 +419,10 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     public var showTrail: Bool
     /// Level ladders up both sides of the floor. The left follows the low half of the spectrum, the right the high half.
     public var showSideMeters: Bool
+    /// Themes the user imported, offered after the presets. Imported scene pictures live in `effects`.
+    public var importedThemes: [Theme] = []
+    /// Display styles the user imported, offered after `SpectrumStyle.presets`.
+    public var importedStyles: [NamedStyle] = []
 
     public static let `default`: DeckConfig = {
         var config = DeckConfig(
@@ -450,10 +481,25 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     }
 
     /// The first spectrum element's style, as saved. `drawnSpectrumStyle` is what the deck shows at its size.
+    /// Setting it restyles every spectrum on the deck.
     public var spectrumStyle: SpectrumStyle {
-        for placed in layout { if case .spectrum(let style) = placed.element { return style } }
-        return .headUnit
+        get {
+            for placed in layout { if case .spectrum(let style) = placed.element { return style } }
+            return .headUnit
+        }
+        set {
+            layout = layout.map { placed in
+                guard case .spectrum = placed.element else { return placed }
+                return PlacedElement(element: .spectrum(newValue), rect: placed.rect)
+            }
+        }
     }
+
+    /// Every theme on offer: the presets, then the imported ones.
+    public var themes: [Theme] { Theme.presets + importedThemes }
+
+    /// Every display style on offer: the presets, then the imported ones.
+    public var styles: [NamedStyle] { SpectrumStyle.presets + importedStyles }
 
     /// The window's size against Medium's, in the deck's own unrotated space: across the bands and up the bars.
     /// A deck that has never been moved opens at Medium.
@@ -502,6 +548,8 @@ extension DeckConfig {
         menuBarWidth = try c.decodeIfPresent(MenuBarWidth.self, forKey: .menuBarWidth) ?? d.menuBarWidth
         showTrail = try c.decodeIfPresent(Bool.self, forKey: .showTrail) ?? d.showTrail
         showSideMeters = try c.decodeIfPresent(Bool.self, forKey: .showSideMeters) ?? d.showSideMeters
+        importedThemes = try c.decodeIfPresent([Theme].self, forKey: .importedThemes) ?? d.importedThemes
+        importedStyles = try c.decodeIfPresent([NamedStyle].self, forKey: .importedStyles) ?? d.importedStyles
         // Before tweaks were per theme, one tweak applied to every theme. It now belongs to the saved theme.
         if let shared = try decoder.container(keyedBy: LegacyKeys.self)
             .decodeIfPresent(LookAdjustment.self, forKey: .lookAdjustment), lookAdjustments.isEmpty {

@@ -486,12 +486,15 @@ void fp_quit(void) {
     PostQuitMessage(0);
 }
 
-void fp_alert(const char *title, const char *text) {
+static void message_box(const char *title, const char *text, UINT icon) {
     wchar_t *t = fp_widen(title), *m = fp_widen(text);
-    MessageBoxW(NULL, m, t, MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+    MessageBoxW(NULL, m, t, MB_OK | icon | MB_SETFOREGROUND);
     free(t);
     free(m);
 }
+
+void fp_alert(const char *title, const char *text) { message_box(title, text, MB_ICONWARNING); }
+void fp_inform(const char *title, const char *text) { message_box(title, text, MB_ICONINFORMATION); }
 
 // MARK: Menus
 

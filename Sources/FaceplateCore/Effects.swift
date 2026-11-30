@@ -25,6 +25,8 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     case title
     /// Scene pictures: a picture in the trail color fills the back of the floor while the bars play in front.
     case skyline, mountains, sunset
+    /// A scene picture the user imported. `ActiveEffect.picture` holds it.
+    case picture
 
     public var displayName: String {
         switch self {
@@ -41,6 +43,7 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .skyline: "Skyline"
         case .mountains: "Mountains"
         case .sunset: "Sunset"
+        case .picture: "Imported Picture"
         }
     }
 
@@ -58,12 +61,12 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
         case .clock: .infinity
         // Each title sets its own, from its length.
         case .title: SegmentText.scrollTime(columns: 0)
-        case .skyline, .mountains, .sunset: 7.0
+        case .skyline, .mountains, .sunset, .picture: 7.0
         }
     }
 
     /// The bars stay in front of a scene picture. Every other effect draws over the bars.
-    public var drawsBehindAudio: Bool { ScenePicture.of(self) != nil }
+    public var drawsBehindAudio: Bool { ScenePicture.of(self) != nil || self == .picture }
 
     /// Cells the effect leaves dark show nothing, not the bars underneath.
     public var hidesAudio: Bool { [.powerOff, .logo, .clock, .title].contains(self) }
@@ -71,8 +74,9 @@ public enum EffectKind: String, Hashable, Codable, Sendable, CaseIterable {
     /// Text in segments. Segments switch off at once while it plays: afterglow would smear moving letters.
     public var isText: Bool { [.logo, .clock, .title].contains(self) }
 
-    /// The ones "Play Now" offers. The clock and track titles need text the deck supplies.
-    public static let playable: [EffectKind] = allCases.filter { $0 != .clock && $0 != .title }
+    /// The built-in ones "Play Now" offers. The clock and track titles need text the deck supplies, and an
+    /// imported picture its picture: `EffectSettings.playable` adds those.
+    public static let playable: [EffectKind] = allCases.filter { ![.clock, .title, .picture].contains($0) }
 
     public static let sweeps: [EffectKind] = [.wave, .scan, .sparkle, .ripple]
     /// One of these, picked at random, plays when the deck starts and when its source changes.
@@ -140,12 +144,31 @@ public struct EffectSettings: Hashable, Codable, Sendable {
     public var trackTitles: Bool
     /// After this long in silence, the deck cycles through its effects.
     public var demo: DemoDelay
+    /// Scene pictures the user imported, in the order they arrived. They play like the built-in ones.
+    public var pictures: [ScenePicture]
+    /// Imported pictures, by name, that the user switched off. A new import starts on.
+    public var picturesOff: Set<String>
 
     public init(enabled: Bool, frequency: EffectFrequency, kinds: Set<EffectKind>,
                 intros: Set<EffectKind> = Set(EffectKind.intros), powerOff: Bool = true, followsMusic: Bool = true,
-                clock: ClockStyle = .systemDefault, trackTitles: Bool = true, demo: DemoDelay = .off) {
+                clock: ClockStyle = .systemDefault, trackTitles: Bool = true, demo: DemoDelay = .off,
+                pictures: [ScenePicture] = [], picturesOff: Set<String> = []) {
         (self.enabled, self.frequency, self.kinds, self.intros) = (enabled, frequency, kinds, intros)
         (self.powerOff, self.followsMusic, self.clock, self.trackTitles, self.demo) = (powerOff, followsMusic, clock, trackTitles, demo)
+        (self.pictures, self.picturesOff) = (pictures, picturesOff)
+    }
+
+    /// The imported pictures that may play.
+    public var enabledPictures: [ScenePicture] { pictures.filter { !picturesOff.contains($0.name) } }
+
+    /// What may play at random: the chosen built-in kinds and the imported pictures left on.
+    public var randomPool: [PlayableEffect] {
+        EffectKind.allCases.filter(kinds.contains).map(PlayableEffect.kind) + enabledPictures.map(PlayableEffect.picture)
+    }
+
+    /// What "Play Now" offers: every built-in effect that needs nothing from the deck, then each imported picture.
+    public var playable: [PlayableEffect] {
+        EffectKind.playable.map(PlayableEffect.kind) + pictures.map(PlayableEffect.picture)
     }
 
     /// Scene pictures are left out until the user picks them.
@@ -177,9 +200,24 @@ extension EffectSettings {
         clock = try c.decodeIfPresent(ClockStyle.self, forKey: .clock) ?? d.clock
         trackTitles = try c.decodeIfPresent(Bool.self, forKey: .trackTitles) ?? d.trackTitles
         demo = try c.decodeIfPresent(DemoDelay.self, forKey: .demo) ?? d.demo
+        pictures = try c.decodeIfPresent([ScenePicture].self, forKey: .pictures) ?? d.pictures
+        picturesOff = try c.decodeIfPresent(Set<String>.self, forKey: .picturesOff) ?? d.picturesOff
     }
 
     private enum LegacyKeys: String, CodingKey { case powerOn }
+}
+
+/// An effect someone can start: a built-in kind, or an imported scene picture.
+public enum PlayableEffect: Hashable, Sendable {
+    case kind(EffectKind)
+    case picture(ScenePicture)
+
+    public var displayName: String {
+        switch self {
+        case .kind(let kind): kind.displayName
+        case .picture(let picture): picture.name
+        }
+    }
 }
 
 /// One effect in progress.
@@ -195,11 +233,15 @@ public struct ActiveEffect: Hashable, Sendable {
     public private(set) var text: String?
     /// `text` in the segment font, worked out once.
     public private(set) var columns: [UInt8]
+    /// What an imported picture effect shows.
+    public private(set) var picture: ScenePicture?
     /// Seconds from start to finish. A title's depends on its length.
     public let duration: Double
 
-    public init(kind: EffectKind, progress: Double, reversed: Bool, seed: UInt64, text: String? = nil) {
+    public init(kind: EffectKind, progress: Double, reversed: Bool, seed: UInt64, text: String? = nil,
+                picture: ScenePicture? = nil) {
         (self.kind, self.progress, self.reversed, self.seed, self.text) = (kind, progress, reversed, seed, text)
+        self.picture = picture
         columns = text.map(SegmentFont.columns) ?? []
         duration = kind == .title ? SegmentText.scrollTime(columns: columns.count) : kind.duration
     }
@@ -251,7 +293,8 @@ public struct EffectScheduler: Sendable {
             return active
         }
         if silent { stepIdle(dt: dt, now: now) }
-        guard active == nil, settings.enabled, !settings.kinds.isEmpty else { return active }
+        let pool = settings.randomPool
+        guard active == nil, settings.enabled, !pool.isEmpty else { return active }
         untilNext -= dt
         sinceLast += dt
         let music = settings.followsMusic ? audio.flatMap { $0.isSilent ? nil : $0 } : nil
@@ -260,9 +303,9 @@ public struct EffectScheduler: Sendable {
             let dropDue = music.drop && sinceLast >= settings.frequency.meanInterval / 2
             // A due effect waits for the next beat, but not for long.
             let due = untilNext <= 0 && (music.beat || untilNext <= -Self.beatWait)
-            if dropDue || due { start(settings.kinds.randomElement(using: &rng)!) }
+            if dropDue || due { start(pool.randomElement(using: &rng)!) }
         } else if untilNext <= 0 {
-            start(settings.kinds.randomElement(using: &rng)!)
+            start(pool.randomElement(using: &rng)!)
         }
         return active
     }
@@ -284,12 +327,12 @@ public struct EffectScheduler: Sendable {
         untilDemo -= dt
         guard active == nil || active?.kind == .clock else { return }
         if let delay = settings.demo.seconds, silentFor >= delay, untilDemo <= 0 {
-            var choices = EffectKind.demo
+            var choices = EffectKind.demo.map(PlayableEffect.kind) + settings.enabledPictures.map(PlayableEffect.picture)
             if let lastDemo { choices.removeAll { $0 == lastDemo } }
             let pick = choices.randomElement(using: &rng)!
             lastDemo = pick
             begin(pick)
-            untilDemo = pick.duration + (settings.clock == .off ? Self.demoPause : Self.demoClockTime)
+            untilDemo = (active?.duration ?? 0) + (settings.clock == .off ? Self.demoPause : Self.demoClockTime)
         } else if active == nil, settings.clock != .off, silentFor >= Self.clockAfter {
             begin(.clock, text: settings.clock.text(for: now))
         }
@@ -301,7 +344,7 @@ public struct EffectScheduler: Sendable {
     static let demoClockTime = 6.0, demoPause = 1.5
     private var silentFor = 0.0
     private var untilDemo = 0.0
-    private var lastDemo: EffectKind?
+    private var lastDemo: PlayableEffect?
     /// The clock or a demo effect is playing. Music ends it.
     private var idleShow: Bool {
         guard let active, !poweredOff else { return false }
@@ -343,18 +386,28 @@ public struct EffectScheduler: Sendable {
         return EffectKind.powerOff.duration
     }
 
-    /// Starts an effect now, whether or not effects are enabled. Used by "Play Effect Now".
-    public mutating func start(_ kind: EffectKind) {
-        begin(kind)
+    /// Starts an effect now, whether or not effects are enabled. Used by "Play Now".
+    public mutating func start(_ kind: EffectKind) { start(.kind(kind)) }
+
+    public mutating func start(_ effect: PlayableEffect) {
+        begin(effect)
         startedIdle = false
         sinceLast = 0
         untilNext = nextGap()
     }
 
+    private mutating func begin(_ effect: PlayableEffect) {
+        switch effect {
+        case .kind(let kind): begin(kind)
+        case .picture(let picture): begin(.picture, picture: picture)
+        }
+    }
+
     /// Starts an effect without touching the random effects' timing. Effects started in silence are idle ones.
-    private mutating func begin(_ kind: EffectKind, text: String? = nil) {
+    private mutating func begin(_ kind: EffectKind, text: String? = nil, picture: ScenePicture? = nil) {
         guard !poweredOff else { return }
-        active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next(), text: text)
+        active = ActiveEffect(kind: kind, progress: 0, reversed: Bool.random(using: &rng), seed: rng.next(), text: text,
+                              picture: picture)
         startedIdle = silentFor > 0 && kind != .title
     }
 
@@ -423,6 +476,8 @@ public enum EffectPattern {
             return SegmentText.ink(e.columns, progress: p, scroll: false, band: band, row: row, bands: bands, rows: rows)
         case .skyline, .mountains, .sunset:
             return ScenePicture.of(e.kind)!.ink(progress: p, u: u, row: row, rows: rows)
+        case .picture:
+            return e.picture?.ink(progress: p, u: u, row: row, rows: rows) ?? .off
         }
     }
 
@@ -491,10 +546,26 @@ public enum EffectPattern {
     }
 }
 
-/// A picture drawn in segments across the back of the floor. Each is a small bitmap, so new ones are data.
-public struct ScenePicture: Sendable {
+/// A picture drawn in segments across the back of the floor. Each is a small bitmap, so new ones are data,
+/// and people can import their own (`FaceplateFile`).
+public struct ScenePicture: Hashable, Codable, Sendable {
+    public var name: String
     /// Top row first. `#` lights a segment.
-    public let rows: [String]
+    public var rows: [String]
+
+    public init(name: String, rows: [String]) { (self.name, self.rows) = (name, rows) }
+
+    private enum CodingKeys: String, CodingKey { case name, rows }
+
+    /// A shared picture may leave out its name.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        rows = try c.decode([String].self, forKey: .rows)
+    }
+
+    /// The built-in pictures' names. An import with one of these names is renamed.
+    public static let builtInNames: [String] = EffectKind.scenes.map(\.displayName)
 
     /// The picture fills the floor from this share of its depth to the far edge.
     static let start = 0.3
@@ -520,7 +591,7 @@ public struct ScenePicture: Sendable {
         return line[x] == "#" ? .trail : .off
     }
 
-    static let skyline = ScenePicture(rows: [
+    static let skyline = ScenePicture(name: "Skyline", rows: [
         "..........#.............",
         "..........#.......#.....",
         "...##....###......#.....",
@@ -531,7 +602,7 @@ public struct ScenePicture: Sendable {
         "########################",
     ])
 
-    static let mountains = ScenePicture(rows: [
+    static let mountains = ScenePicture(name: "Mountains", rows: [
         "......#.................",
         ".....###..........#.....",
         "....#####........###....",
@@ -542,7 +613,7 @@ public struct ScenePicture: Sendable {
         "########################",
     ])
 
-    static let sunset = ScenePicture(rows: [
+    static let sunset = ScenePicture(name: "Sunset", rows: [
         ".........######.........",
         ".......##########.......",
         "......############......",

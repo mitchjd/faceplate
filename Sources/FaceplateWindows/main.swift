@@ -22,10 +22,22 @@ deck.onChange = { config in
 _ = fp_login_item_take_over_legacy()
 deck.start()
 
-// For checking effects without the menu: `Faceplate.exe -playEffect wave`
 let arguments = CommandLine.arguments
-if let i = arguments.firstIndex(of: "-playEffect"), i + 1 < arguments.count, let kind = EffectKind(rawValue: arguments[i + 1]) {
-    deck.playEffect(kind)
+
+// For checking imports without the open dialog: `Faceplate.exe -importFile theme.faceplate.json`.
+// It changes the saved settings, as importing from the menu does.
+if let i = arguments.firstIndex(of: "-importFile"), i + 1 < arguments.count,
+   let file = try? FaceplateFile.parse(Data(contentsOf: URL(fileURLWithPath: arguments[i + 1]))) {
+    deck.update { $0.importing(file) }
+}
+
+// For checking effects without the menu: `Faceplate.exe -playEffect wave`. An imported picture plays by name.
+if let i = arguments.firstIndex(of: "-playEffect"), i + 1 < arguments.count {
+    let raw = arguments[i + 1]
+    if let effect = EffectKind(rawValue: raw).map(PlayableEffect.kind)
+        ?? deck.config.effects.pictures.first(where: { $0.name == raw }).map(PlayableEffect.picture) {
+        deck.playEffect(effect)
+    }
 }
 
 // For screenshots of the menu: `Faceplate.exe -openMenu 2` opens it after 2 seconds.

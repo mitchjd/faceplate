@@ -153,7 +153,7 @@ final class DeckController: NSObject, NSWindowDelegate {
         return frame
     }
 
-    func playEffect(_ kind: EffectKind) { effects.start(kind) }
+    func playEffect(_ effect: PlayableEffect) { effects.start(effect) }
 
     /// A player started a track. Its title scrolls across if it's from what the deck listens to.
     func trackChanged(_ track: NowPlaying) {

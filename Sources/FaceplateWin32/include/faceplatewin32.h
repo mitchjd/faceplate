@@ -16,8 +16,10 @@ int32_t fp_init(void);
 /// Runs the message loop until fp_quit.
 void fp_run(void);
 void fp_quit(void);
-/// A message box.
+/// A warning message box.
 void fp_alert(const char *title, const char *text);
+/// A message box with news, not a warning.
+void fp_inform(const char *title, const char *text);
 /// Seconds on a steady clock.
 double fp_now(void);
 
@@ -99,6 +101,13 @@ void fp_menu_separator(void *menu);
 void fp_menu_submenu(void *menu, const char *title, void *submenu);
 /// Shows the menu at the mouse pointer and waits. Returns the chosen id, or 0 when dismissed.
 int32_t fp_menu_popup(FPDeck *deck, void *menu);
+
+// MARK: Files
+
+/// The open dialog for a JSON file. Returns 1 and fills `path` (UTF-8) when the user picked one, 0 when they cancelled.
+int32_t fp_open_file_dialog(const char *title, char *path, int32_t pathLength);
+/// The save dialog, starting from `suggestedName`. Returns 1 and fills `path` when the user picked a place.
+int32_t fp_save_file_dialog(const char *title, const char *suggestedName, char *path, int32_t pathLength);
 
 // MARK: Open at Login
 

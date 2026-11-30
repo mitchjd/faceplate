@@ -1,5 +1,6 @@
 # Launches the packed Windows app with only Windows' own folders on PATH, so a missing runtime DLL fails here.
-# Screenshots it playing an effect, then with its menu open, and prints the app's own reports.
+# Screenshots it playing an effect, after importing a theme file, and with its menu open, and prints the app's
+# own reports.
 # Used by CI; needs a desktop session. Output lands in build\smoke-*.
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
@@ -24,6 +25,8 @@ function Invoke-Deck([string]$name, [string[]]$arguments, [int]$shotAfter) {
 }
 
 Invoke-Deck "effect" @("-playEffect", "skyline") 3
+# Imports the example theme file, which switches the deck to its theme and style, and plays its scene picture.
+Invoke-Deck "import" @("-importFile", "`"$(Resolve-Path docs\themes\sunset-strip.faceplate.json)`"", "-playEffect", "Palms") 3
 # The menu opens at the mouse pointer, so put the pointer somewhere with room.
 [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 300, 200
 Invoke-Deck "menu" @("-openMenu", "1") 3

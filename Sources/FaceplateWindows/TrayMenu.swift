@@ -25,12 +25,12 @@ final class TrayMenu {
             case .showHideDeck:
                 item(root, config.deckHidden ? "Show Deck" : "Hide Deck") { [deck] in deck.update { $0.deckHidden.toggle() } }
             case .setting(let id):
-                if let setting = SettingsLayout.item(id) { add(setting, to: root, config: config) }
+                if let setting = SettingsLayout.item(id, in: config) { add(setting, to: root, config: config) }
             case .platform(let setting):
                 add(setting, title: nil, to: root, config: config)
             case .openSettings:
                 submenu(root, "Settings") { menu in
-                    for page in SettingsLayout.pages {
+                    for page in SettingsLayout.pages(for: config) {
                         submenu(menu, page.title) { add(page, to: $0, config: config) }
                     }
                 }
@@ -111,10 +111,13 @@ final class TrayMenu {
             }
         case .playEffect:
             submenu(menu, title ?? "Play Now") { sub in
-                for kind in EffectKind.playable {
-                    item(sub, kind.displayName) { [deck] in deck.playEffect(kind) }
+                for effect in config.effects.playable {
+                    item(sub, effect.displayName) { [deck] in deck.playEffect(effect) }
                 }
             }
+        case .library:
+            item(menu, "Import Themes…") { [deck] in SharedFiles.importFile(into: deck) }
+            item(menu, "Export Current Theme…") { [deck] in SharedFiles.export(from: deck) }
         }
     }
 

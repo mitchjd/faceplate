@@ -101,7 +101,7 @@ final class DeckController {
         needsRedraw = true
     }
 
-    func playEffect(_ kind: EffectKind) { effects.start(kind) }
+    func playEffect(_ effect: PlayableEffect) { effects.start(effect) }
 
     /// Plays the power-off animation, then calls `done`. Calls it at once when there's nothing to show.
     func powerOff(then done: @escaping () -> Void) {

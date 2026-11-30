@@ -40,6 +40,7 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 - **Demo mode.** Like a stereo in a showroom: after a long silence, the deck plays its effects in turn with the clock between them. It's off until you pick a delay in Settings.
 - **A settings window.** The menu bar keeps the everyday controls. Everything else, from opacity to effects, is in Settings.
 - **Themes.** Head Unit cyan, Amber VFD, Green VFD and Magenta. Each theme has its own colors and its own glow, afterglow and scanlines, tuned so its segments stay crisp.
+- **Share themes.** Import themes, display styles and scene pictures from a file, or export the theme you've tuned to share it. Files are plain JSON, so you can write your own: [docs/themes](docs/themes/README.md) explains the format and has an example to try.
 - **Tune the glow.** Sliders adjust the glow, afterglow and scanlines to taste. Each theme remembers its own settings, and Reset to Theme Default puts them back.
 - **Frequency labels.** An optional strip under the bars marks 60 Hz up to 16K, the way the real units did.
 - **Light on your battery.** When nothing is playing, Faceplate stops redrawing, and the clock costs nothing while it sits still. A 30 fps Battery Saver mode is in Settings. With the deck hidden and the plain menu bar icon, Faceplate stops listening altogether.
