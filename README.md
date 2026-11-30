@@ -66,7 +66,10 @@ NeonDeck doesn't have a download yet, so for now you build it yourself. It takes
 
 ## Using NeonDeck
 
-NeonDeck lives in your menu bar as a small bar-chart icon, and it has no Dock icon. Click the icon for the everyday controls:
+NeonDeck lives in your menu bar, and it has no Dock icon. While the deck is hidden, its icon becomes a tiny live spectrum in the theme's colors. Click it for the everyday controls:
+
+<img src="docs/menubar.gif" alt="NeonDeck's menu bar icon showing live cyan bars, with its menu open: Show Deck, Listen To and the apps playing audio, Theme, Background, Click Through, Settings and Quit" width="480">
+
 
 | Menu item | What it does |
 | --- | --- |
