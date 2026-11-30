@@ -26,4 +26,13 @@ if let i = arguments.firstIndex(of: "-playEffect"), i + 1 < arguments.count, let
     deck.playEffect(kind)
 }
 
+// For CI: `NeonDeck.exe -smoke 8 report.txt` writes a short report after 8 seconds and quits.
+if let i = arguments.firstIndex(of: "-smoke"), i + 2 < arguments.count, let seconds = Double(arguments[i + 1]) {
+    let report = arguments[i + 2]
+    deck.smokeTest(after: seconds) { lines in
+        try? lines.joined(separator: "\n").write(toFile: report, atomically: true, encoding: .utf8)
+        nw_quit()
+    }
+}
+
 nw_run()

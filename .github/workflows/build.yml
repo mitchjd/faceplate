@@ -21,10 +21,18 @@ jobs:
       - name: Build and pack
         shell: pwsh
         run: scripts\package-windows.ps1 -Version "${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
+      - name: Smoke test the packed app
+        shell: pwsh
+        run: scripts\smoke-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: build/NeonDeck-*-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-smoke
+          path: build/smoke*
 
   mac:
     runs-on: macos-latest
