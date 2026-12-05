@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Screenshots the deck in a fixed setup with test music playing, then restores your settings.
-# Usage: scripts/dev/shot.sh <name> [theme] [background 0|1] [glow] [mode]
+# Usage: scripts/dev/shot.sh <name> [theme] [background 0|1|2] [glow] [mode]
 #   theme  a built-in theme name, default "Head Unit"
+#   background  0 off, 1 panel, 2 unlit cells only
 #   glow   the Glow slider, 1 = 100%
 #   mode   window: the deck only (default)
 #          wide:   30 pt around it, to see glow past the edges

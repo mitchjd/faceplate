@@ -27,6 +27,7 @@ final class LabelRenderer {
         att.destinationRGBBlendFactor = .one
         att.sourceAlphaBlendFactor = .one
         att.destinationAlphaBlendFactor = .one
+        PostProcess.addGridMask(to: desc)
         pipeline = try device.makeRenderPipelineState(descriptor: desc)
     }
 
@@ -41,7 +42,7 @@ final class LabelRenderer {
         guard key.width > 0, key.height > 0 else { return }
         if mask?.key != key { mask = (key, rasterise(labels, key: key)) }
 
-        let lit = theme.lit
+        let lit = theme.brightLit
         var uniforms = Uniforms(color: [lit.r, lit.g, lit.b, 0.85],
                                 orientation: Int32(Orientation.allCases.firstIndex(of: orientation)!))
         encoder.setRenderPipelineState(pipeline)
@@ -105,11 +106,18 @@ final class LabelRenderer {
         return o;
     }
 
-    fragment float4 labelFragment(VOut in [[stage_in]], texture2d<float> mask [[texture(0)]],
-                                  constant Uniforms &u [[buffer(0)]]) {
+    // The labels also go into the grid mask, so the panel reaches under them.
+    struct Out { float4 scene [[color(0)]]; float mask [[color(1)]]; };
+
+    fragment Out labelFragment(VOut in [[stage_in]], texture2d<float> mask [[texture(0)]],
+                               constant Uniforms &u [[buffer(0)]]) {
         constexpr sampler s(filter::linear, address::clamp_to_zero);
-        float a = mask.sample(s, in.uv).r * u.color.a;
-        return float4(u.color.rgb * a, a);
+        float coverage = mask.sample(s, in.uv).r;
+        float a = coverage * u.color.a;
+        Out o;
+        o.scene = float4(u.color.rgb * a, a);
+        o.mask = coverage;
+        return o;
     }
     """
 }

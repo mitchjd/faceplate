@@ -72,10 +72,13 @@ public final class DeckView: MTKView, MTKViewDelegate {
         inFlight.wait()
         let size = drawableSize
         let scenePass = MTLRenderPassDescriptor()
-        scenePass.colorAttachments[0].texture = post.sceneTexture(for: size)
-        scenePass.colorAttachments[0].loadAction = .clear
-        scenePass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        scenePass.colorAttachments[0].storeAction = .store
+        let targets = post.sceneTextures(for: size)
+        for (i, texture) in [targets.scene, targets.mask].enumerated() {
+            scenePass.colorAttachments[i].texture = texture
+            scenePass.colorAttachments[i].loadAction = .clear
+            scenePass.colorAttachments[i].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            scenePass.colorAttachments[i].storeAction = .store
+        }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let cmd = queue.makeCommandBuffer(), let encoder = cmd.makeRenderCommandEncoder(descriptor: scenePass) else {
             inFlight.signal()
@@ -96,7 +99,7 @@ public final class DeckView: MTKView, MTKViewDelegate {
             }
         }
         encoder.endEncoding()
-        post.encode(look: theme.look, theme: theme, showBackground: options.background,
+        post.encode(look: theme.look, theme: theme, showBackground: options.background == .panel,
                     pointScale: Float(window?.backingScaleFactor ?? 2), into: cmd, drawable: pass)
         let semaphore = inFlight
         cmd.addCompletedHandler { _ in semaphore.signal() }

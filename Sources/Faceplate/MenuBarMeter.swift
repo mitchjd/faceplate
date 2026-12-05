@@ -32,7 +32,7 @@ final class MenuBarMeter {
         guard columns != shown else { return }
         shown = columns
         lastDraw = now
-        let lit = NSColor(theme.lit), peak = NSColor(theme.peak)
+        let lit = NSColor(theme.brightLit), peak = NSColor(theme.peak)
         let n = CGFloat(columns.count)
         let size = NSSize(width: n * Self.columnWidth + (n - 1) * Self.gapX, height: Self.height)
         button.image = NSImage(size: size, flipped: false) { rect in
