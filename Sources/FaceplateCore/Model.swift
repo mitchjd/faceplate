@@ -42,20 +42,35 @@ public struct SpectrumStyle: Hashable, Codable, Sendable {
     /// Seconds between bass trail steps. Each step the trail moves one band to the right and a new mark,
     /// at the current bass level, enters at the left. 0 stops the trail.
     public var trailStep: Double
+    /// Decibels per octave added above 1 kHz and taken off below it. Music has less energy up high, so without
+    /// it the treble bars sit low.
+    public var slopeDB: Double
+    /// The most the analyzer turns audio up or down, in decibels, so the bars fill the same share of the display
+    /// whatever the volume. 0 shows levels as they are.
+    public var autoGainDB: Double
+    /// Seconds between display updates. The bars hold still between them and move a whole segment at a time,
+    /// like a head unit's display. 0 updates every frame.
+    public var tick: Double
+    /// The fastest a bar climbs, in full bars per second, so a hit climbs segment by segment. 0 leaves rising to
+    /// `attackTime` alone.
+    public var riseRate: Double
 
     public init(bands: Int, rows: Int, tilt: Double, minHz: Double, maxHz: Double, floorDB: Double,
                 attackTime: Double, decayPerSecond: Double, peakHold: TimeInterval, peakFallPerSecond: Double,
-                gapX: Double, gapY: Double, cutPeakHold: Double, cutDecayPerSecond: Double, trailStep: Double) {
+                gapX: Double, gapY: Double, cutPeakHold: Double, cutDecayPerSecond: Double, trailStep: Double,
+                slopeDB: Double = 0, autoGainDB: Double = 0, tick: Double = 0, riseRate: Double = 0) {
         (self.bands, self.rows, self.tilt, self.minHz, self.maxHz) = (bands, rows, tilt, minHz, maxHz)
         (self.floorDB, self.attackTime, self.decayPerSecond) = (floorDB, attackTime, decayPerSecond)
         (self.peakHold, self.peakFallPerSecond, self.gapX, self.gapY) = (peakHold, peakFallPerSecond, gapX, gapY)
         (self.cutPeakHold, self.cutDecayPerSecond, self.trailStep) = (cutPeakHold, cutDecayPerSecond, trailStep)
+        (self.slopeDB, self.autoGainDB, self.tick, self.riseRate) = (slopeDB, autoGainDB, tick, riseRate)
     }
 
     public static let headUnit = SpectrumStyle(
-        bands: 32, rows: 20, tilt: 0.45, minHz: 40, maxHz: 16_000, floorDB: -60,
-        attackTime: 0.02, decayPerSecond: 1.6, peakHold: 0.6, peakFallPerSecond: 0.8, gapX: 0.22, gapY: 0.3,
-        cutPeakHold: 1.4, cutDecayPerSecond: 4, trailStep: 0.055)
+        bands: 24, rows: 16, tilt: 0.45, minHz: 40, maxHz: 16_000, floorDB: -36,
+        attackTime: 0.02, decayPerSecond: 1.6, peakHold: 0.6, peakFallPerSecond: 0.8, gapX: 0.22, gapY: 0.42,
+        cutPeakHold: 1.4, cutDecayPerSecond: 4, trailStep: 0.073,
+        slopeDB: 3, autoGainDB: 30, tick: 1.0 / 30, riseRate: 4)
 }
 
 extension SpectrumStyle {
@@ -78,6 +93,10 @@ extension SpectrumStyle {
         cutPeakHold = try c.decodeIfPresent(Double.self, forKey: .cutPeakHold) ?? d.cutPeakHold
         cutDecayPerSecond = try c.decodeIfPresent(Double.self, forKey: .cutDecayPerSecond) ?? d.cutDecayPerSecond
         trailStep = try c.decodeIfPresent(Double.self, forKey: .trailStep) ?? d.trailStep
+        slopeDB = try c.decodeIfPresent(Double.self, forKey: .slopeDB) ?? d.slopeDB
+        autoGainDB = try c.decodeIfPresent(Double.self, forKey: .autoGainDB) ?? d.autoGainDB
+        tick = try c.decodeIfPresent(Double.self, forKey: .tick) ?? d.tick
+        riseRate = try c.decodeIfPresent(Double.self, forKey: .riseRate) ?? d.riseRate
     }
 }
 
@@ -123,7 +142,7 @@ public struct Look: Hashable, Codable, Sendable {
     public var afterglow: Double
     /// Strength of the faint horizontal lines across the display.
     public var scanlines: Float
-    /// Strength of the reflection sheen and edge shading on the panel. Only drawn with the background on.
+    /// Strength of the reflection sheen and edge shading on the panel. Only drawn with Background set to Panel.
     public var glass: Float
 
     public init(bloom: Float, bloomRadius: Float, cornerRadius: Float, hotCore: Float,
@@ -134,17 +153,20 @@ public struct Look: Hashable, Codable, Sendable {
 
     /// The backlit LCD look, and the fallback for imported themes that don't set one.
     public static let headUnit = Look(bloom: 0.75, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.18,
-                                      afterglow: 0.12, scanlines: 0.08, glass: 0.6)
+                                      afterglow: 0.06, scanlines: 0.08, glass: 0.6)
 }
 
 public struct Theme: Hashable, Codable, Sendable {
     public var name: String
+    /// The bars' base color. With the gradient on it is the front row's, and the rows fade up to `litTop`.
     public var lit: RGBA
+    /// The top row's color with the gradient on. Nil fades `lit` toward white.
+    public var litTop: RGBA?
     public var peak: RGBA
-    /// Unlit cells, kept faintly visible like a real display. Drawn with the background on. Its alpha must stay
+    /// Unlit cells, kept faintly visible like a real display. Drawn with either background. Its alpha must stay
     /// below 0.3, the point where renderers treat a segment as lit.
     public var ghost: RGBA
-    /// The panel behind the floor, with the background on. It follows the floor's shape and fades out past it.
+    /// The panel behind the floor, with Background set to Panel. It follows the floor's shape and fades out past it.
     public var background: RGBA
     /// Each lit segment's own tight halo. `look.bloom` adds the wide one.
     public var glow: Float
@@ -157,10 +179,28 @@ public struct Theme: Hashable, Codable, Sendable {
     public var look: Look
 
     public init(name: String, lit: RGBA, peak: RGBA, ghost: RGBA, background: RGBA, glow: Float, accents: [RGBA],
-                trail: RGBA, meter: [RGBA] = Theme.defaultMeter, look: Look) {
+                trail: RGBA, meter: [RGBA] = Theme.defaultMeter, litTop: RGBA? = nil, look: Look) {
         (self.name, self.lit, self.peak, self.ghost, self.background) = (name, lit, peak, ghost, background)
         (self.glow, self.accents, self.trail, self.meter, self.look) = (glow, accents, trail, meter, look)
+        self.litTop = litTop
     }
+
+    /// How far toward white a color fades by the top row, for colors with no top color of their own.
+    static let topLift: Float = 0.45
+
+    /// `color` as the gradient shows it at `row` of `rows`, counting from the front: the color itself at the
+    /// front row, fading up to `litTop` for `lit` and toward white for every other color. Each segment gets one
+    /// flat color, so the gradient steps from row to row.
+    public func shaded(_ color: RGBA, row: Int, rows: Int) -> RGBA {
+        let t = Float(row) / Float(max(1, rows - 1))
+        if color == lit, let litTop { return lit.mixed(with: litTop, t) }
+        var top = color.mixed(with: RGBA(1, 1, 1, color.a), Self.topLift)
+        top.a = color.a
+        return color.mixed(with: top, t)
+    }
+
+    /// `lit` as it looks high up a bar. Frequency labels and the menu bar meter use it.
+    public var brightLit: RGBA { shaded(lit, row: 7, rows: 10) }
 
     /// Green, amber, red, like a car stereo's level ladder.
     public static let defaultMeter = [RGBA(0.15, 0.95, 0.45), RGBA(1, 0.6, 0.1), RGBA(1, 0.15, 0.1)]
@@ -169,21 +209,22 @@ public struct Theme: Hashable, Codable, Sendable {
     /// than cyan, or the glow swallows the gaps between segments.
     public static let presets: [Theme] = [
         // After 90s JDM head units: cyan bars, white peak caps, a red bass trail, and a purple unlit grid.
-        Theme(name: "Head Unit", lit: RGBA(0.05, 0.85, 1), peak: RGBA(0.92, 0.96, 1), ghost: RGBA(0.62, 0.22, 1, 0.16),
+        // The bars fade from royal blue at the front to pale cyan at the top.
+        Theme(name: "Head Unit", lit: RGBA(0.08, 0.36, 1), peak: RGBA(0.92, 0.96, 1), ghost: RGBA(0.62, 0.22, 1, 0.11),
               background: RGBA(0.035, 0.012, 0.05), glow: 0.45, accents: [RGBA(1, 0.55, 0.1), RGBA(1, 0.2, 0.6)],
-              trail: RGBA(1, 0.18, 0.12), look: .headUnit),
+              trail: RGBA(1, 0.18, 0.12), litTop: RGBA(0.45, 0.94, 1), look: .headUnit),
         // Vacuum fluorescent displays glow softer and fade slower than an LCD.
         Theme(name: "Amber VFD", lit: RGBA(1, 0.62, 0.1), peak: RGBA(1, 0.9, 0.6), ghost: RGBA(1, 0.62, 0.1, 0.1),
               background: RGBA(0.03, 0.02, 0.01), glow: 0.45, accents: [RGBA(0.3, 0.85, 1), RGBA(1, 1, 0.92)],
-              trail: RGBA(1, 0.3, 0.08), look: Look(bloom: 0.85, bloomRadius: 13, cornerRadius: 0.4, hotCore: 0.22,
+              trail: RGBA(1, 0.3, 0.08), litTop: RGBA(1, 0.88, 0.5), look: Look(bloom: 0.85, bloomRadius: 13, cornerRadius: 0.4, hotCore: 0.22,
                          afterglow: 0.2, scanlines: 0.06, glass: 0.45)),
         Theme(name: "Green VFD", lit: RGBA(0.2, 0.95, 0.6), peak: RGBA(0.85, 1, 0.9), ghost: RGBA(0.2, 0.95, 0.6, 0.09),
               background: RGBA(0.01, 0.03, 0.02), glow: 0.3, accents: [RGBA(1, 0.65, 0.15), RGBA(1, 1, 0.92)],
-              trail: RGBA(1, 0.65, 0.15), look: Look(bloom: 0.45, bloomRadius: 9, cornerRadius: 0.35, hotCore: 0.08,
+              trail: RGBA(1, 0.65, 0.15), litTop: RGBA(0.7, 1, 0.85), look: Look(bloom: 0.45, bloomRadius: 9, cornerRadius: 0.35, hotCore: 0.08,
                          afterglow: 0.16, scanlines: 0.04, glass: 0.45)),
         Theme(name: "Magenta", lit: RGBA(1, 0.25, 0.85), peak: RGBA(0.35, 0.9, 1), ghost: RGBA(0.55, 0.2, 1, 0.12),
               background: RGBA(0.03, 0.01, 0.04), glow: 0.45, accents: [RGBA(0.3, 0.9, 1), RGBA(1, 0.9, 0.2)],
-              trail: RGBA(1, 0.9, 0.2), look: Look(bloom: 0.7, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.15,
+              trail: RGBA(1, 0.9, 0.2), litTop: RGBA(1, 0.68, 0.95), look: Look(bloom: 0.7, bloomRadius: 12, cornerRadius: 0.25, hotCore: 0.15,
                          afterglow: 0.12, scanlines: 0.08, glass: 0.6)),
     ]
 }
@@ -203,6 +244,7 @@ extension Theme {
         self.name = name
         self.peak = peak
         lit = try c.decode(RGBA.self, forKey: .lit)
+        litTop = try c.decodeIfPresent(RGBA.self, forKey: .litTop)
         ghost = try c.decode(RGBA.self, forKey: .ghost)
         background = try c.decode(RGBA.self, forKey: .background)
         glow = try c.decode(Float.self, forKey: .glow)
@@ -343,9 +385,20 @@ public struct LookAdjustment: Hashable, Codable, Sendable {
     public var glow: Double
     public var afterglow: Double
     public var scanlines: Double
+    /// Scales how far every theme color sits from grey: 0 is greyscale, above 1 is more vivid.
+    public var saturation: Double
 
-    public init(glow: Double, afterglow: Double, scanlines: Double) {
-        (self.glow, self.afterglow, self.scanlines) = (glow, afterglow, scanlines)
+    public init(glow: Double, afterglow: Double, scanlines: Double, saturation: Double = 1) {
+        (self.glow, self.afterglow, self.scanlines, self.saturation) = (glow, afterglow, scanlines, saturation)
+    }
+
+    /// Adjustments saved before a field existed leave it at 1.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        glow = try c.decodeIfPresent(Double.self, forKey: .glow) ?? 1
+        afterglow = try c.decodeIfPresent(Double.self, forKey: .afterglow) ?? 1
+        scanlines = try c.decodeIfPresent(Double.self, forKey: .scanlines) ?? 1
+        saturation = try c.decodeIfPresent(Double.self, forKey: .saturation) ?? 1
     }
 
     public static let none = LookAdjustment(glow: 1, afterglow: 1, scanlines: 1)
@@ -364,7 +417,29 @@ extension Theme {
         t.look.bloom *= Float(a.glow)
         t.look.afterglow *= a.afterglow
         t.look.scanlines *= Float(a.scanlines)
+        if a.saturation != 1 {
+            let s = Float(a.saturation)
+            for path in [\Theme.lit, \.peak, \.ghost, \.background, \.trail] { t[keyPath: path] = t[keyPath: path].saturated(s) }
+            t.litTop = t.litTop?.saturated(s)
+            t.accents = t.accents.map { $0.saturated(s) }
+            t.meter = t.meter.map { $0.saturated(s) }
+        }
         return t
+    }
+}
+
+extension RGBA {
+    /// Partway from this color to `other`: 0 is this color, 1 is `other`.
+    public func mixed(with other: RGBA, _ t: Float) -> RGBA {
+        let t = min(max(t, 0), 1)
+        return RGBA(r + (other.r - r) * t, g + (other.g - g) * t, b + (other.b - b) * t, a + (other.a - a) * t)
+    }
+
+    /// Moves the color away from (above 1) or toward (below 1) the grey of the same luminance, keeping alpha.
+    public func saturated(_ s: Float) -> RGBA {
+        let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        func f(_ c: Float) -> Float { min(max(grey + (c - grey) * s, 0), 1) }
+        return RGBA(f(r), f(g), f(b), a)
     }
 }
 
@@ -404,8 +479,7 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     /// Mouse clicks pass through to the windows underneath. The menu bar item turns it back off.
     public var clickThrough: Bool
     /// Off by default: only the lit bars and peak caps float over the desktop.
-    /// On: the theme's background panel and the faint unlit grid are drawn too.
-    public var showBackground: Bool
+    public var background: DeckBackground
     public var orientation: Orientation
     public var frameRate: FrameRate
     public var effects: EffectSettings
@@ -417,6 +491,8 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     public var menuBarWidth: MenuBarWidth
     /// Red marks that carry the bass level across the floor from left to right, like 90s JDM head units.
     public var showTrail: Bool
+    /// Every lit segment fades from its color at the front row toward a lighter one at the top.
+    public var gradient: Bool = true
     /// Level ladders up both sides of the floor. The left follows the low half of the spectrum, the right the high half.
     public var showSideMeters: Bool
     /// Themes the user imported, offered after the presets. Imported scene pictures live in `effects`.
@@ -428,7 +504,7 @@ public struct DeckConfig: Hashable, Codable, Sendable {
         var config = DeckConfig(
             source: .system, theme: Theme.presets[0],
             layout: [PlacedElement(element: .spectrum(.headUnit), rect: .full)],
-            frame: nil, opacity: 1, alwaysOnTop: true, clickThrough: false, showBackground: false,
+            frame: nil, opacity: 1, alwaysOnTop: true, clickThrough: false, background: .off,
             orientation: .up, frameRate: .smooth, effects: .default, lookAdjustments: [:],
             deckHidden: false, menuBarDisplay: .barsWhenHidden, menuBarWidth: .wide,
             showTrail: true, showSideMeters: false)
@@ -460,7 +536,7 @@ public struct DeckConfig: Hashable, Codable, Sendable {
 
     /// The switches that change what `DeckScene` draws.
     public var options: DeckOptions {
-        DeckOptions(background: showBackground, trail: showTrail, sideMeters: showSideMeters)
+        DeckOptions(background: background, trail: showTrail, sideMeters: showSideMeters, gradient: gradient)
     }
 
     /// Share of the deck's height the label strip takes. The spectrum fills the rest.
@@ -538,7 +614,10 @@ extension DeckConfig {
         opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? d.opacity
         alwaysOnTop = try c.decodeIfPresent(Bool.self, forKey: .alwaysOnTop) ?? d.alwaysOnTop
         clickThrough = try c.decodeIfPresent(Bool.self, forKey: .clickThrough) ?? d.clickThrough
-        showBackground = try c.decodeIfPresent(Bool.self, forKey: .showBackground) ?? d.showBackground
+        // Before there was a choice, the background was on or off, and on drew the panel.
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .showBackground)
+        background = try c.decodeIfPresent(DeckBackground.self, forKey: .background)
+            ?? legacy.map { $0 ? .panel : .off } ?? d.background
         orientation = try c.decodeIfPresent(Orientation.self, forKey: .orientation) ?? d.orientation
         frameRate = try c.decodeIfPresent(FrameRate.self, forKey: .frameRate) ?? d.frameRate
         effects = try c.decodeIfPresent(EffectSettings.self, forKey: .effects) ?? d.effects
@@ -548,6 +627,7 @@ extension DeckConfig {
         menuBarWidth = try c.decodeIfPresent(MenuBarWidth.self, forKey: .menuBarWidth) ?? d.menuBarWidth
         showTrail = try c.decodeIfPresent(Bool.self, forKey: .showTrail) ?? d.showTrail
         showSideMeters = try c.decodeIfPresent(Bool.self, forKey: .showSideMeters) ?? d.showSideMeters
+        gradient = try c.decodeIfPresent(Bool.self, forKey: .gradient) ?? d.gradient
         importedThemes = try c.decodeIfPresent([Theme].self, forKey: .importedThemes) ?? d.importedThemes
         importedStyles = try c.decodeIfPresent([NamedStyle].self, forKey: .importedStyles) ?? d.importedStyles
         // Before tweaks were per theme, one tweak applied to every theme. It now belongs to the saved theme.
@@ -557,21 +637,42 @@ extension DeckConfig {
         }
     }
 
-    private enum LegacyKeys: String, CodingKey { case lookAdjustment }
+    private enum LegacyKeys: String, CodingKey { case lookAdjustment, showBackground }
+}
+
+/// What the deck draws behind the bars.
+public enum DeckBackground: String, Hashable, Codable, Sendable, CaseIterable {
+    /// Only the lit segments float over the desktop.
+    case off
+    /// The faint unlit grid too, with the desktop showing between its segments.
+    case grid
+    /// The unlit grid on the theme's dark glass panel, shaped like the floor.
+    case panel
+
+    public var displayName: String {
+        switch self {
+        case .off: "Off"
+        case .grid: "Unlit Cells"
+        case .panel: "Panel"
+        }
+    }
 }
 
 /// The deck's on-off choices that change what is drawn.
 public struct DeckOptions: Hashable, Sendable {
-    /// The panel behind the floor and the unlit grid.
-    public var background: Bool
+    public var background: DeckBackground
     public var trail: Bool
     public var sideMeters: Bool
+    public var gradient: Bool
 
-    public init(background: Bool, trail: Bool, sideMeters: Bool) {
-        (self.background, self.trail, self.sideMeters) = (background, trail, sideMeters)
+    public init(background: DeckBackground, trail: Bool, sideMeters: Bool, gradient: Bool = false) {
+        (self.background, self.trail, self.sideMeters, self.gradient) = (background, trail, sideMeters, gradient)
     }
 
-    public static let plain = DeckOptions(background: false, trail: false, sideMeters: false)
+    /// The unlit grid draws with either background.
+    public var showsGrid: Bool { background != .off }
+
+    public static let plain = DeckOptions(background: .off, trail: false, sideMeters: false)
 }
 
 /// What the menu bar item shows.

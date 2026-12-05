@@ -21,11 +21,11 @@ restore() {
 }
 trap restore EXIT
 
-# setup_deck <theme name> <background 0|1> <glow> <frame rate 30|60> <labels 0|1>
+# setup_deck <theme name> <background 0 off|1 panel|2 unlit cells> <glow> <frame rate 30|60> <labels 0|1>
 setup_deck() {
   python3 -I - $OUT "$@" "${DECK_EXTRA:-}" <<'PY'
 import sys, plistlib, json
-out, theme, bg, glow, fps, labels = sys.argv[1], sys.argv[2], sys.argv[3] == "1", float(sys.argv[4]), int(sys.argv[5]), sys.argv[6] == "1"
+out, theme, bg, glow, fps, labels = sys.argv[1], sys.argv[2], {"1": "panel", "2": "grid"}.get(sys.argv[3], "off"), float(sys.argv[4]), int(sys.argv[5]), sys.argv[6] == "1"
 extra = sys.argv[7] if len(sys.argv) > 7 else ""
 p = plistlib.load(open(f"{out}/user.plist", "rb")); s = json.loads(p["settings"]); k = s["decks"][0]
 spec = next(e for e in k["layout"] if "spectrum" in e["element"])["element"]
@@ -33,7 +33,7 @@ h = 0.13
 k["layout"] = ([{"element": spec, "rect": {"x": 0, "y": h, "width": 1, "height": 1 - h}},
                 {"element": {"frequencyLabels": {}}, "rect": {"x": 0, "y": 0, "width": 1, "height": h}}] if labels
                else [{"element": spec, "rect": {"x": 0, "y": 0, "width": 1, "height": 1}}])
-k.update({"orientation": "up", "frame": {"x": 300, "y": 400, "width": 600, "height": 200}, "showBackground": bg,
+k.update({"orientation": "up", "frame": {"x": 300, "y": 400, "width": 600, "height": 200}, "background": bg,
           "source": {"system": {}}, "opacity": 1, "theme": {"name": theme}, "frameRate": fps, "deckHidden": False,
           "lookAdjustments": {theme: {"glow": glow, "afterglow": 1, "scanlines": 1}}, "menuBarDisplay": "icon"})
 k["effects"]["enabled"] = False
@@ -45,5 +45,6 @@ PY
   defaults import $DOMAIN $OUT/test.plist
 }
 
-play_music() { (while true; do afplay $OUT/music.wav; done) & MUSIC_PID=$!; }
+# MUSIC_VOLUME=0.05 plays the music quieter, to check the automatic gain.
+play_music() { (while true; do afplay -v ${MUSIC_VOLUME:-1} $OUT/music.wav; done) & MUSIC_PID=$!; }
 deck_window() { swift $DEV/winid.swift Faceplate 2>/dev/null | awk '$4 >= 200' | tail -1; }

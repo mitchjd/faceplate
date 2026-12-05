@@ -4,12 +4,14 @@ import FaceplateCore
 
 /// Turns the scene of lit segments into the final neon picture:
 /// 1. A half-size copy of the scene is blurred into a wide bloom.
-/// 2. The scene, the bloom, scanlines, and (with the background on) the glass panel combine into the drawable.
+/// 2. The scene, the bloom, scanlines, and (with Background set to Panel) the glass panel combine into the drawable.
 /// The pass order is the head-unit look. `Look` tunes each pass.
 ///
-/// The panel is not a rectangle: it covers wherever the blurred scene has any light, which with the background on
-/// includes FaceplateCore's unlit grid. So it takes the floor's slanted shape and fades out softly past it.
-/// A Windows renderer draws it the same way.
+/// The panel is not a rectangle: it covers the blurred grid mask, which marks every segment, lit or unlit, and the
+/// labels. So it takes the floor's slanted shape and fades out softly past it, and doesn't move with what is lit.
+/// The Windows renderer draws it the same way.
+///
+/// With Background set to Unlit Cells there's no panel: FaceplateCore draws the unlit grid and this pass adds nothing.
 @MainActor
 final class PostProcess {
     private struct Uniforms {
@@ -23,13 +25,28 @@ final class PostProcess {
     }
 
     static let scenePixelFormat = MTLPixelFormat.rgba16Float
+    /// The grid mask: how much of each pixel a segment or label covers.
+    static let maskPixelFormat = MTLPixelFormat.r16Float
+
+    /// Segments and labels draw into the grid mask as a second target. It is added up like the scene.
+    static func addGridMask(to desc: MTLRenderPipelineDescriptor) {
+        let att = desc.colorAttachments[1]!
+        att.pixelFormat = maskPixelFormat
+        att.isBlendingEnabled = true
+        att.sourceRGBBlendFactor = .one
+        att.destinationRGBBlendFactor = .one
+    }
 
     private let device: MTLDevice
     private let composite: MTLRenderPipelineState
     private let sampler: MTLSamplerState
     private let downscale: MPSImageBilinearScale
     private var blur: (sigma: Float, kernel: MPSImageGaussianBlur)?
-    private var targets: (size: CGSize, scene: MTLTexture, half: MTLTexture, bloom: MTLTexture)?
+    private var targets: (size: CGSize, scene: MTLTexture, half: MTLTexture, bloom: MTLTexture,
+                          mask: MTLTexture, maskHalf: MTLTexture, maskBlur: MTLTexture)?
+    /// The panel's edge is as soft as the Head Unit look's bloom, whatever the theme's bloom radius.
+    private var maskBlur: (sigma: Float, kernel: MPSImageGaussianBlur)?
+    static let panelSoftness: Float = 12
 
     init(device: MTLDevice, drawablePixelFormat: MTLPixelFormat) throws {
         self.device = device
@@ -48,28 +65,41 @@ final class PostProcess {
         downscale = MPSImageBilinearScale(device: device)
     }
 
-    /// The texture segments are drawn into this frame. It is recreated when the drawable size changes.
-    func sceneTexture(for size: CGSize) -> MTLTexture {
-        if let targets, targets.size == size { return targets.scene }
-        let scene = makeTexture(width: Int(size.width), height: Int(size.height))
-        let half = makeTexture(width: max(1, Int(size.width) / 2), height: max(1, Int(size.height) / 2))
-        let bloom = makeTexture(width: half.width, height: half.height)
-        targets = (size, scene, half, bloom)
-        return scene
+    /// The textures segments are drawn into this frame: the scene and the grid mask. They are recreated when the
+    /// drawable size changes.
+    func sceneTextures(for size: CGSize) -> (scene: MTLTexture, mask: MTLTexture) {
+        if let targets, targets.size == size { return (targets.scene, targets.mask) }
+        let (w, h) = (Int(size.width), Int(size.height))
+        let (hw, hh) = (max(1, w / 2), max(1, h / 2))
+        let scene = makeTexture(width: w, height: h)
+        let half = makeTexture(width: hw, height: hh)
+        let bloom = makeTexture(width: hw, height: hh)
+        let mask = makeTexture(width: w, height: h, format: Self.maskPixelFormat)
+        let maskHalf = makeTexture(width: hw, height: hh, format: Self.maskPixelFormat)
+        let maskBlurred = makeTexture(width: hw, height: hh, format: Self.maskPixelFormat)
+        targets = (size, scene, half, bloom, mask, maskHalf, maskBlurred)
+        return (scene, mask)
     }
 
     /// `pointScale` is pixels per point, so the bloom keeps its size on Retina and non-Retina screens.
     func encode(look: Look, theme: Theme, showBackground: Bool, pointScale: Float,
                 into commandBuffer: MTLCommandBuffer, drawable pass: MTLRenderPassDescriptor) {
         guard let targets else { return }
-        // The panel's shape comes from the blur, so it runs with the background on even when bloom is off.
-        if look.bloom > 0 || showBackground {
+        if look.bloom > 0 {
             downscale.encode(commandBuffer: commandBuffer, sourceTexture: targets.scene, destinationTexture: targets.half)
             // The blur runs on the half-size copy, so its sigma is in half-size pixels.
             let sigma = max(0.5, look.bloomRadius * pointScale / 2)
             if blur?.sigma != sigma { blur = (sigma, MPSImageGaussianBlur(device: device, sigma: sigma)) }
             blur!.kernel.edgeMode = .zero
             blur!.kernel.encode(commandBuffer: commandBuffer, sourceTexture: targets.half, destinationTexture: targets.bloom)
+        }
+        if showBackground {
+            downscale.encode(commandBuffer: commandBuffer, sourceTexture: targets.mask, destinationTexture: targets.maskHalf)
+            let sigma = max(0.5, Self.panelSoftness * pointScale / 2)
+            if maskBlur?.sigma != sigma { maskBlur = (sigma, MPSImageGaussianBlur(device: device, sigma: sigma)) }
+            maskBlur!.kernel.edgeMode = .zero
+            maskBlur!.kernel.encode(commandBuffer: commandBuffer, sourceTexture: targets.maskHalf,
+                                    destinationTexture: targets.maskBlur)
         }
 
         pass.colorAttachments[0].loadAction = .dontCare
@@ -81,14 +111,15 @@ final class PostProcess {
         encoder.setRenderPipelineState(composite)
         encoder.setFragmentTexture(targets.scene, index: 0)
         encoder.setFragmentTexture(targets.bloom, index: 1)
+        encoder.setFragmentTexture(targets.maskBlur, index: 2)
         encoder.setFragmentSamplerState(sampler, index: 0)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
     }
 
-    private func makeTexture(width: Int, height: Int) -> MTLTexture {
-        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.scenePixelFormat, width: width,
+    private func makeTexture(width: Int, height: Int, format: MTLPixelFormat = scenePixelFormat) -> MTLTexture {
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width,
                                                             height: height, mipmapped: false)
         desc.usage = [.renderTarget, .shaderRead, .shaderWrite]
         desc.storageMode = .private
@@ -112,7 +143,8 @@ final class PostProcess {
     }
 
     fragment float4 compositeFragment(VOut in [[stage_in]], texture2d<float> scene [[texture(0)]],
-                                      texture2d<float> bloom [[texture(1)]], sampler s [[sampler(0)]],
+                                      texture2d<float> bloom [[texture(1)]], texture2d<float> grid [[texture(2)]],
+                                      sampler s [[sampler(0)]],
                                       constant Uniforms &u [[buffer(0)]]) {
         // The bloom fades out toward the window's edges, so a wide glow trails off instead of being cut in a line.
         float2 size = float2(scene.get_width(), scene.get_height());
@@ -137,10 +169,10 @@ final class PostProcess {
             return float4(lit.rgb, a);
         }
 
-        // Dark glass behind the floor: it covers wherever the blurred scene has light, and fades out with it,
-        // so it follows the floor's shape. A soft diagonal sheen across the top and darker edges.
+        // Dark glass behind the floor: it covers the blurred grid mask and fades out with it, so it follows the
+        // floor's shape and stays put while the bars move. A soft diagonal sheen across the top and darker edges.
         // The panel is solid well inside the window, so it needs a steeper fade than the bloom to reach the edge clear.
-        float cover = smoothstep(0.0, 0.05, blurred.a) * edge * edge;
+        float cover = smoothstep(0.0, 0.3, grid.sample(s, in.uv).r) * edge * edge;
         float3 panel = u.background.rgb;
         float2 c = in.uv - 0.5;
         float vignette = 1.0 - dot(c, c) * 1.2 * u.glass;

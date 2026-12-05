@@ -101,7 +101,7 @@ private struct ThemeFile: Codable {
 
     init(_ theme: Theme) { self.theme = theme }
 
-    private enum Keys: String, CodingKey { case name, lit, peak, ghost, background, glow, accents, trail, meter, look }
+    private enum Keys: String, CodingKey { case name, lit, litTop, peak, ghost, background, glow, accents, trail, meter, look }
     private enum LookKeys: String, CodingKey { case bloom, bloomRadius, cornerRadius, hotCore, afterglow, scanlines, glass }
 
     init(from decoder: Decoder) throws {
@@ -117,6 +117,7 @@ private struct ThemeFile: Codable {
                       accents: try c.colors(.accents) ?? d.accents,
                       trail: try c.color(.trail) ?? d.trail,
                       meter: try c.colors(.meter) ?? Theme.defaultMeter,
+                      litTop: try c.color(.litTop),
                       look: d.look)
         if c.contains(.look) {
             let l = try c.nestedContainer(keyedBy: LookKeys.self, forKey: .look)
@@ -139,6 +140,7 @@ private struct ThemeFile: Codable {
         for (key, color) in [(Keys.lit, t.lit), (.peak, t.peak), (.ghost, t.ghost), (.background, t.background), (.trail, t.trail)] {
             try c.encode(color.hex, forKey: key)
         }
+        try c.encodeIfPresent(t.litTop?.hex, forKey: .litTop)
         try c.encode(t.glow, forKey: .glow)
         try c.encode(t.accents.map(\.hex), forKey: .accents)
         try c.encode(t.meter.map(\.hex), forKey: .meter)
@@ -210,6 +212,7 @@ extension Theme {
         var t = self
         t.name = cleanName(name, fallback: "Imported Theme")
         (t.lit, t.peak, t.background, t.trail) = (lit.clamped, peak.clamped, background.clamped, trail.clamped)
+        t.litTop = litTop?.clamped
         t.ghost = ghost.clamped
         // Renderers treat a segment at 0.3 alpha or more as lit.
         t.ghost.a = min(t.ghost.a, 0.25)
@@ -247,6 +250,11 @@ extension NamedStyle {
         s.cutPeakHold = fit(s.cutPeakHold, 0...5)
         s.cutDecayPerSecond = fit(s.cutDecayPerSecond, 0.1...20)
         s.trailStep = s.trailStep <= 0 ? 0 : fit(s.trailStep, 0.01...1)
+        s.slopeDB = fit(s.slopeDB, -6...9)
+        s.autoGainDB = fit(s.autoGainDB, 0...40)
+        // At least a few updates a second, so a deck can't look frozen.
+        s.tick = s.tick <= 0 ? 0 : fit(s.tick, 1.0 / 120 ... 0.25)
+        s.riseRate = s.riseRate <= 0 ? 0 : fit(s.riseRate, 0.5...100)
         return NamedStyle(name: cleanName(name, fallback: "Imported Style"), style: s)
     }
 }

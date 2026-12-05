@@ -1,7 +1,8 @@
 // Direct3D 11 drawing of DeckScene's items, shown through DirectComposition so the window has per-pixel alpha.
-// The passes match FaceplateRenderMetal: segments and labels add into a half-float scene; a half-size copy is blurred
-// into the bloom; one composite pass adds the bloom and scanlines and, with the background on, the glass panel
-// wherever the blurred scene has light. The shaders are the Metal ones in HLSL.
+// The passes match FaceplateRenderMetal: segments and labels add into a half-float scene, and into a grid mask that
+// marks where segments and labels are, lit or not; a half-size copy of the scene is blurred into the bloom; one
+// composite pass adds the bloom and scanlines and, with Background set to Panel, the glass panel over the blurred
+// grid mask, so its shape stays put while the bars move. The shaders are the Metal ones in HLSL.
 #include "internal.h"
 #include <d3d11.h>
 #include <dxgi1_3.h>
@@ -24,6 +25,8 @@ struct Cell { float2 uv0; float2 uv1; float4 color; };
 StructuredBuffer<Cell> cells : register(t0);
 cbuffer CellUniforms : register(b0) { float tilt; float glow; int cellOrientation; float corner; float hotCore; float3 cellPad; };
 struct CellOut { float4 pos : SV_Position; float2 local : LOCAL; float4 color : COLOR; };
+// The scene, and the grid mask that shapes the background panel.
+struct SceneOut { float4 scene : SV_Target0; float4 mask : SV_Target1; };
 
 // u runs across, v runs up. The floor narrows and rows shrink toward the far edge.
 float2 project(float2 uv, float t) {
@@ -45,7 +48,7 @@ CellOut cellVS(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
     return o;
 }
 
-float4 cellPS(CellOut i) : SV_Target {
+SceneOut cellPS(CellOut i) {
     // Rounded-rectangle distance: negative inside the segment, positive outside.
     float r = clamp(corner, 0.0, 1.0);
     float2 q = abs(i.local) - (1.0 - r);
@@ -61,7 +64,11 @@ float4 cellPS(CellOut i) : SV_Target {
     rgb = lerp(rgb, float3(1.0, 1.0, 1.0), hotCore * centre * centre * centre * lit);
 
     float a = i.color.a * max(body, halo);
-    return float4(rgb * a, a);
+    // The mask marks where segments are, lit or not and without halos, so the panel's shape never moves.
+    SceneOut o;
+    o.scene = float4(rgb * a, a);
+    o.mask = i.color.a > 0.0 ? body : 0.0;
+    return o;
 }
 
 // MARK: Labels
@@ -79,9 +86,14 @@ UVOut labelVS(uint vid : SV_VertexID) {
     return o;
 }
 
-float4 labelPS(UVOut i) : SV_Target {
-    float a = labelMask.Sample(linearZero, i.uv).r * labelColor.a;
-    return float4(labelColor.rgb * a, a);
+// The labels also go into the grid mask, so the panel reaches under them.
+SceneOut labelPS(UVOut i) {
+    float coverage = labelMask.Sample(linearZero, i.uv).r;
+    float a = coverage * labelColor.a;
+    SceneOut o;
+    o.scene = float4(labelColor.rgb * a, a);
+    o.mask = coverage;
+    return o;
 }
 
 // MARK: Full-screen passes
@@ -124,6 +136,7 @@ cbuffer PostUniforms : register(b0) {
 };
 Texture2D scene : register(t0);
 Texture2D bloomTexture : register(t1);
+Texture2D gridTexture : register(t2);
 
 float4 compositePS(UVOut i) : SV_Target {
     // The bloom fades out toward the window's edges, so a wide glow trails off instead of being cut in a line.
@@ -151,9 +164,9 @@ float4 compositePS(UVOut i) : SV_Target {
         return float4(lit.rgb, a) * opacity;
     }
 
-    // Dark glass behind the floor: it covers wherever the blurred scene has light, and fades out with it,
-    // so it follows the floor's shape. A soft diagonal sheen across the top and darker edges.
-    float cover = smoothstep(0.0, 0.05, blurred.a) * edge * edge;
+    // Dark glass behind the floor: it covers the blurred grid mask and fades out with it, so it follows the
+    // floor's shape and stays put while the bars move. A soft diagonal sheen across the top and darker edges.
+    float cover = smoothstep(0.0, 0.3, gridTexture.Sample(linearZero, i.uv).r) * edge * edge;
     float3 panel = background.rgb;
     float2 c = i.uv - 0.5;
     float vignette = 1.0 - dot(c, c) * 1.2 * glass;
@@ -183,6 +196,8 @@ struct Target {
 
 static const int kMaxCells = 128 * 64;
 static const int kMaxLabels = 64;
+/// The panel's edge is as soft as the Head Unit look's bloom, whatever the theme's bloom radius. Matches PostProcess.
+static const float kPanelSoftness = 12;
 
 struct FPRenderer {
     HWND hwnd = nullptr;
@@ -195,6 +210,8 @@ struct FPRenderer {
     ID3D11RenderTargetView *backBuffer = nullptr;
     int width = 0, height = 0;
     Target scene, half, blurTemp, bloom;
+    // The grid mask, drawn beside the scene, and its blur. The blur borrows half and blurTemp after the bloom.
+    Target grid, gridBlur;
 
     ID3D11VertexShader *cellVS = nullptr, *labelVS = nullptr, *fullVS = nullptr;
     ID3D11PixelShader *cellPS = nullptr, *labelPS = nullptr, *downPS = nullptr, *blurPS = nullptr, *compositePS = nullptr;
@@ -390,6 +407,8 @@ void fp_renderer_destroy(FPRenderer *r) {
     r->half.release();
     r->blurTemp.release();
     r->bloom.release();
+    r->grid.release();
+    r->gridBlur.release();
     fp_release(r->mask);
     free(r->maskTexts);
     fp_release(r->sampler);
@@ -463,7 +482,7 @@ static bool fit_to_window(FPRenderer *r) {
     if (r->scene.width != w || r->scene.height != h) {
         int hw = w / 2 > 0 ? w / 2 : 1, hh = h / 2 > 0 ? h / 2 : 1;
         if (!make_target(r, r->scene, w, h) || !make_target(r, r->half, hw, hh) || !make_target(r, r->blurTemp, hw, hh) ||
-            !make_target(r, r->bloom, hw, hh)) {
+            !make_target(r, r->bloom, hw, hh) || !make_target(r, r->grid, w, h) || !make_target(r, r->gridBlur, hw, hh)) {
             r->scene.width = 0;
             return false;
         }
@@ -477,8 +496,8 @@ static void set_viewport(FPRenderer *r, float x, float y, float w, float h) {
 }
 
 static void unbind_resources(FPRenderer *r) {
-    ID3D11ShaderResourceView *none[2] = {nullptr, nullptr};
-    r->context->PSSetShaderResources(0, 2, none);
+    ID3D11ShaderResourceView *none[3] = {nullptr, nullptr, nullptr};
+    r->context->PSSetShaderResources(0, 3, none);
     r->context->VSSetShaderResources(0, 1, none);
 }
 
@@ -486,7 +505,9 @@ int32_t fp_renderer_begin(FPRenderer *r) {
     if (!fit_to_window(r)) return 0;
     float clear[4] = {0, 0, 0, 0};
     r->context->ClearRenderTargetView(r->scene.rtv, clear);
-    r->context->OMSetRenderTargets(1, &r->scene.rtv, NULL);
+    r->context->ClearRenderTargetView(r->grid.rtv, clear);
+    ID3D11RenderTargetView *targets[2] = {r->scene.rtv, r->grid.rtv};
+    r->context->OMSetRenderTargets(2, targets, NULL);
     float factor[4] = {1, 1, 1, 1};
     r->context->OMSetBlendState(r->additive, factor, 0xFFFFFFFF);
     r->context->RSSetState(r->noCull);
@@ -651,13 +672,18 @@ void fp_renderer_end(FPRenderer *r, FPPost post) {
     r->context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     r->context->VSSetShader(r->fullVS, NULL, 0);
 
-    // The panel's shape comes from the blur, so it runs with the background on even when bloom is off.
-    if (post.bloom > 0 || post.showBackground) {
+    if (post.bloom > 0) {
         full_pass(r, r->half, r->downPS, r->scene.srv);
         // The blur runs on the half-size copy, so its sigma is in half-size pixels.
         float sigma = fmaxf(0.5f, post.bloomRadius * scale / 2);
         blur_pass(r, r->blurTemp, r->half.srv, 1, 0, sigma);
         blur_pass(r, r->bloom, r->blurTemp.srv, 0, 1, sigma);
+    }
+    if (post.showBackground) {
+        full_pass(r, r->half, r->downPS, r->grid.srv);
+        float sigma = fmaxf(0.5f, kPanelSoftness * scale / 2);
+        blur_pass(r, r->blurTemp, r->half.srv, 1, 0, sigma);
+        blur_pass(r, r->gridBlur, r->blurTemp.srv, 0, 1, sigma);
     }
 
     PostUniforms u = {};
@@ -676,8 +702,8 @@ void fp_renderer_end(FPRenderer *r, FPPost post) {
     set_viewport(r, 0, 0, (float)r->width, (float)r->height);
     r->context->PSSetShader(r->compositePS, NULL, 0);
     r->context->PSSetConstantBuffers(0, 1, &r->postUniforms);
-    ID3D11ShaderResourceView *inputs[2] = {r->scene.srv, r->bloom.srv};
-    r->context->PSSetShaderResources(0, 2, inputs);
+    ID3D11ShaderResourceView *inputs[3] = {r->scene.srv, r->bloom.srv, r->gridBlur.srv};
+    r->context->PSSetShaderResources(0, 3, inputs);
     r->context->Draw(3, 0);
     unbind_resources(r);
     r->swapChain->Present(0, 0);

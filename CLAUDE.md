@@ -26,7 +26,7 @@ feature is designed to be shared first.
 Tests cover FaceplateCore. For anything visible or performance-related, check the running app with `scripts/dev/`.
 Each script saves your settings, sets up a fixed test deck with generated music, and restores the settings after.
 
-- `scripts/dev/shot.sh <name> [theme] [background 0|1] [glow] [window|wide|alpha]` saves a screenshot to
+- `scripts/dev/shot.sh <name> [theme] [background 0|1|2] [glow] [window|wide|alpha]` saves a screenshot to
   `build/dev/`. Take one before a visual change and one after, then join them with
   `swift scripts/dev/stitch.swift a.png b.png out.png`.
 - `swift scripts/dev/edges.swift build/dev/<alpha shot>.png` reports glow left at the window edges. All edges
@@ -66,9 +66,19 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   (git-ignored, so local only). The purple there is the unlit grid, not a separate backdrop. The red marks are
   the bass trail and DSP scene pictures. Trail marks step right at a steady pace and keep their height, which a
   time-versus-position plot shows and single frames hide. The head unit's own pictures aren't copied: ours are original.
-- **The background panel's shape comes from the renderer.** With the background on, `PostProcess` covers wherever
-  the blurred scene has light, so the panel follows the floor and the unlit grid instead of filling the window.
-  FaceplateCore decides what lights. The Windows renderer needs the same blur-and-cover step.
+  The video is `~/Documents/projects/videos/snapgram.io_is32uw43jnis.mp4`. Plotting one column's pixels over time
+  shows its display moves in ticks: bars climb and fall one segment per frame and hold still between moves.
+- **The display moves in ticks.** `SpectrumStyle.tick` updates the bars at 30 Hz, a bar moves only once its level is
+  a whole segment away, and `riseRate` makes hits climb segment by segment. Automatic gain (`autoGainDB`) turns
+  audio up or down so the louder half of the bands sits at 60% of the height at any volume, and `slopeDB` tilts the spectrum so treble shows.
+- **The gradient is per row, per theme.** With Gradient on (the default), `Theme.shaded` gives every lit segment
+  one flat color by its row: a theme's `lit` at the front row fading up to its `litTop`, and any other color,
+  effects included, fading toward white. Each segment stays flat, so the gradient steps from row to row, which
+  is why Head Unit has 24×16 segments, not more.
+- **Background is Off, Unlit Cells or Panel.** Unlit Cells draws FaceplateCore's unlit grid only. Panel also draws
+  the theme's dark glass, which the renderer shapes from a grid mask: segments and labels draw into a second
+  target marking where they are, lit or not, and its blur is the panel. So the panel follows the floor and
+  never moves with the bars. The Windows renderer does the same.
 - **Bigger decks show a finer grid.** Scaling only the segments also scales their rounded corners and halos,
   which reads as blur. `GridDensity` steps the bands with the deck's length and the rows with its height (×1.25,
   ×1.5, ×2 from 1.25, 1.5 and 2 times Medium), and the trail steps faster to cross in the same time. The saved

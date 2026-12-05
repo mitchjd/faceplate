@@ -213,14 +213,14 @@ final class DeckController {
             case .labels(let labels):
                 let texts = labels.map(\.text).joined(separator: "\n")
                 let positions = labels.map(\.u)
-                let lit = theme.lit
+                let lit = theme.brightLit
                 fp_frame_labels(deck, viewport, texts, positions, Int32(labels.count), [lit.r, lit.g, lit.b, 0.85], orientation)
             }
         }
         let bg = theme.background, look = theme.look
         var post = FPPost()
         post.background = (bg.r, bg.g, bg.b, bg.a)
-        post.showBackground = config.options.background ? 1 : 0
+        post.showBackground = config.options.background == .panel ? 1 : 0
         post.bloom = look.bloom
         post.bloomRadius = look.bloomRadius
         post.scanlines = look.scanlines
@@ -260,7 +260,7 @@ final class TrayMeter {
         plain = false
         lastDraw = now
         let lit = columns.map { Int32($0.lit) }, peak = columns.map { Int32($0.peak ?? -1) }
-        let l = theme.lit, p = theme.peak
+        let l = theme.brightLit, p = theme.peak
         fp_tray_show_meter(deck, lit, peak, Int32(columns.count), Int32(Self.rows), [l.r, l.g, l.b, 1], [p.r, p.g, p.b, 1])
     }
 }

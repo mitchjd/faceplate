@@ -28,6 +28,7 @@ final class SpectrumRenderer {
         att.destinationRGBBlendFactor = .one
         att.sourceAlphaBlendFactor = .one
         att.destinationAlphaBlendFactor = .one
+        PostProcess.addGridMask(to: desc)
         pipeline = try device.makeRenderPipelineState(descriptor: desc)
         buffers = (0..<Self.inFlight).map { _ in
             device.makeBuffer(length: MemoryLayout<Cell>.stride * Self.maxCells, options: .storageModeShared)!
@@ -61,6 +62,8 @@ final class SpectrumRenderer {
     struct Cell { float2 uv0; float2 uv1; float4 color; };
     struct Uniforms { float tilt; float glow; int orientation; float corner; float hotCore; };
     struct VOut { float4 pos [[position]]; float2 local; float4 color; };
+    // The scene, and the grid mask that shapes the background panel.
+    struct Out { float4 scene [[color(0)]]; float mask [[color(1)]]; };
 
     // u runs across, v runs up. The floor narrows and rows shrink toward the far edge.
     float2 project(float2 uv, float tilt) {
@@ -93,7 +96,7 @@ final class SpectrumRenderer {
         return o;
     }
 
-    fragment float4 spectrumFragment(VOut in [[stage_in]], constant Uniforms &u [[buffer(1)]]) {
+    fragment Out spectrumFragment(VOut in [[stage_in]], constant Uniforms &u [[buffer(1)]]) {
         // Rounded-rectangle distance: negative inside the segment, positive outside.
         float r = clamp(u.corner, 0.0, 1.0);
         float2 q = abs(in.local) - (1.0 - r);
@@ -109,7 +112,11 @@ final class SpectrumRenderer {
         rgb = mix(rgb, float3(1.0), u.hotCore * centre * centre * centre * lit);
 
         float a = in.color.a * max(body, halo);
-        return float4(rgb * a, a);
+        // The mask marks where segments are, lit or not and without halos, so the panel's shape never moves.
+        Out o;
+        o.scene = float4(rgb * a, a);
+        o.mask = in.color.a > 0.0 ? body : 0.0;
+        return o;
     }
     """
 }

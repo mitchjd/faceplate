@@ -26,7 +26,7 @@ The deck lives at the edge of your screen, its base against the edge and the bar
 - **A clock when it's quiet.** When nothing is playing, the time decodes in from flickering dots and shows in dot-matrix segments, in 12- or 24-hour style. Each new minute rolls the digits that change, like an odometer. Music brings the bars straight back.
 - **Track titles.** When a new song starts, its title scrolls across the deck once, the way head units showed CD text. On a Mac this works with Music and Spotify. On Windows it works with any player that shows up in the volume flyout.
 - **Floats over everything.** It stays on top of your other windows, on every desktop and over full-screen apps. Drag it anywhere. Turn on click-through and you can work underneath it.
-- **Transparent by default.** Only the bars float over your desktop. Switch on the background for a dark glass panel shaped like the floor, with the purple unlit grid glowing behind the bars, so the deck stays readable over any wallpaper.
+- **Transparent by default.** Only the bars float over your desktop. Set Background to Unlit Cells to show the display's purple unlit grid behind the bars, or to Panel to put it on dark glass shaped like the floor, so the deck stays readable over any wallpaper.
 
   <p align="center"><img src="docs/faceplate.png" alt="Faceplate on its own with the background off: cyan bars, white peak caps, a red bass trail and frequency labels"></p>
 

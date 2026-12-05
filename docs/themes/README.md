@@ -24,10 +24,11 @@ Colors are `"#RRGGBB"`, or `"#RRGGBBAA"` with an alpha.
 | Field | What it colors |
 | --- | --- |
 | `name` | The name in the Theme menu. |
-| `lit` | The bars. |
+| `lit` | The bars. With the gradient on, the front row's color. |
+| `litTop` | Optional. The bars' top row with the gradient on. Without it, `lit` fades toward white. |
 | `peak` | The peak caps. |
 | `ghost` | The unlit grid, shown with the background on. Its alpha stays at 0.25 or below. Defaults to `lit`, faint. |
-| `background` | The glass panel behind the floor, with the background on. |
+| `background` | The glass panel behind the floor, with Background set to Panel. |
 | `trail` | The bass trail, scene pictures and the power-on show. |
 | `accents` | Two colors for light shows such as Wave and Scanner. |
 | `meter` | Three side-meter colors, from the bottom up. |
@@ -49,7 +50,11 @@ How the spectrum is measured and drawn. Bigger decks still step up to a finer gr
 | `tilt` | 0 is a flat grid. Higher narrows the far edge of the floor. | 0–0.9 |
 | `minHz`, `maxHz` | The frequencies at the left and right edges. | 20–20,000 |
 | `floorDB` | The level that shows as an empty bar. | −120 to −20 |
+| `slopeDB` | Decibels per octave added above 1 kHz and taken off below it, so treble shows. | −6 to 9 |
+| `autoGainDB` | The most audio is turned up or down, so bars fill the same share of the height at any volume. 0 is off. | 0–40 |
 | `attackTime` | Seconds for bars to rise. | |
+| `riseRate` | The fastest bars climb, in full bars per second. 0 leaves it to `attackTime`. | 0, 0.5–100 |
+| `tick` | Seconds between display updates. Bars move a whole segment at a time. 0 is every frame. | 0, 1/120–0.25 |
 | `decayPerSecond` | How fast bars fall, in full bars per second. | |
 | `peakHold`, `peakFallPerSecond` | How long peak caps hold, and how fast they fall. | |
 | `gapX`, `gapY` | The dark gap between segments, as a share of each one. | 0–0.8 |

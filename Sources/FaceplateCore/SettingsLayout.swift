@@ -14,7 +14,7 @@ public enum SettingsLayout {
     public static let trayMenu: [TrayEntry] = [
         .status, .showHideDeck, .separator,
         .platform(.audioSource), .separator,
-        .setting(.theme), .setting(.showBackground), .setting(.clickThrough), .separator,
+        .setting(.theme), .setting(.background), .setting(.clickThrough), .separator,
         .openSettings, .separator,
         .quit,
     ]
@@ -61,8 +61,10 @@ public enum SettingsLayout {
             }), detail: "How many bars and segments, and how they move."),
         ])),
         SettingsGroup(title: "On the Deck", items: [
-            .toggle(.showBackground, "Background", \.showBackground,
-                    detail: "A dark glass panel shaped like the floor, with the unlit grid glowing behind the bars."),
+            .choice(.background, "Background", \.background, DeckBackground.allCases.map { ($0.displayName, $0) },
+                    detail: "Unlit Cells shows the display's unlit grid behind the bars. Panel also puts it on dark glass shaped like the floor."),
+            .toggle(.gradient, "Gradient", \.gradient,
+                    detail: "Lit segments fade from the theme's color at the front row to a lighter one at the top, effects included."),
             .toggle(.frequencyLabels, "Frequency Labels", \.showsFrequencyLabels),
             .toggle(.bassTrail, "Bass Trail", \.showTrail,
                     detail: "Red marks that carry the bass across the floor from left to right."),
@@ -95,6 +97,7 @@ public enum SettingsLayout {
             .slider(.glow, "Glow", \.lookAdjustment.glow, range: 0...2, step: 0.05),
             .slider(.afterglow, "Afterglow", \.lookAdjustment.afterglow, range: 0...2, step: 0.05),
             .slider(.scanlines, "Scanlines", \.lookAdjustment.scanlines, range: 0...2, step: 0.05),
+            .slider(.saturation, "Saturation", \.lookAdjustment.saturation, range: 0...2, step: 0.05),
             SettingItem(.resetLook, "Reset to Theme Default", control: .button { $0.lookAdjustment = .themeDefault(for: $0.theme) }),
         ]),
     ])
@@ -178,9 +181,9 @@ public struct SettingsGroup: Sendable {
 
 public enum SettingID: Hashable, Sendable {
     case audioSource, alwaysOnTop, clickThrough, opacity, size, orientation, openAtLogin, frameRate
-    case theme, style, showBackground, frequencyLabels, bassTrail, sideMeters, clock, trackTitles, demo
+    case theme, style, background, gradient, frequencyLabels, bassTrail, sideMeters, clock, trackTitles, demo
     case library, removeTheme(String), removeStyle(String), removePicture(String), picture(String)
-    case glow, afterglow, scanlines, resetLook
+    case glow, afterglow, scanlines, saturation, resetLook
     case effectSchedule, followMusic, effect(EffectKind), intro(EffectKind), powerOff, playEffect
     case menuBarDisplay, menuBarWidth
 }

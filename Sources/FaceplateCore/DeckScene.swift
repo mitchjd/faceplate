@@ -91,7 +91,7 @@ public struct CellGrid: Sendable {
 
     public init() {}
 
-    /// Most effects draw over the audio. Scene pictures draw behind it. With the background on, the unlit grid
+    /// Most effects draw over the audio. Scene pictures draw behind it. With either background, the unlit grid
     /// shows, brightest at the front and dimmer toward the back.
     public mutating func update(_ frame: SpectrumFrame, effect: ActiveEffect?, style: SpectrumStyle, theme: Theme,
                                 options: DeckOptions, dt: Double) {
@@ -101,6 +101,11 @@ public struct CellGrid: Sendable {
             glow = Array(repeating: .off, count: (bands + 2) * rows)
         }
         let fade = theme.look.afterglow > 0 && effect?.kind.isText != true ? Float(exp(-dt / theme.look.afterglow)) : 0
+        // Audio segments go dark once they fade below a lit segment's brightness, as a display's do. A white peak
+        // cap would otherwise trail grey cells as it falls. Effects fade all the way, which their sweeps need.
+        let fadeEnd: Float = effect == nil ? 0.3 : 0.02
+        let ghostBoost: Float = options.background == .grid ? Self.bareGridBoost : 1
+        let shade = { (color: RGBA, row: Int) in options.gradient ? theme.shaded(color, row: row, rows: rows) : color }
         let halfGapX = Float(style.gapX / 2), halfGapY = Float(style.gapY / 2)
         let inset = options.sideMeters ? SideMeters.inset : 0
         let squeeze = { (u: Double) in Float(SideMeters.squeeze(u, inset: inset)) }
@@ -116,11 +121,12 @@ public struct CellGrid: Sendable {
                     glow[i] = t
                 } else if glow[i].a > 0 {
                     glow[i].a *= fade
-                    if glow[i].a < 0.02 { glow[i] = .off }
+                    if glow[i].a < fadeEnd { glow[i] = .off }
                 }
                 var color = glow[i]
-                if options.background {
-                    let ghost = Self.ghost(theme.ghost, row: r, rows: rows)
+                if options.showsGrid {
+                    var ghost = Self.ghost(theme.ghost, row: r, rows: rows)
+                    ghost.a = min(Self.maxGhost, ghost.a * ghostBoost)
                     if color.a < ghost.a { color = ghost }
                 }
                 guard color.a > 0 else { continue }
@@ -132,21 +138,22 @@ public struct CellGrid: Sendable {
         for b in 0..<bands {
             let litRows = Int((frame.levels[b] * Float(rows)).rounded())
             let peakRow = frame.peaks[b] > 0.02 ? min(rows - 1, max(litRows, Int(frame.peaks[b] * Float(rows)))) : -1
-            // One trail mark per band, over the bar but under the peak cap. A mark below the first row is empty.
+            // One trail mark per band, under the peak cap. A mark lights the top segment of a bar at its height,
+            // so it sits on the bass bars it came from. A mark below the first row is empty.
             let mark = options.trail && b < frame.trail.count ? frame.trail[b] * Float(rows) : 0
-            let trailRow = mark >= 1 ? min(rows - 1, Int(mark)) : -1
+            let trailRow = mark >= 1 ? min(rows - 1, Int(mark.rounded()) - 1) : -1
             let u0 = squeeze((Double(b) + Double(halfGapX)) / Double(bands))
             let u1 = squeeze((Double(b) + 1 - Double(halfGapX)) / Double(bands))
             column(b, u0: u0, u1: u1) { r in
-                let audio = r == peakRow ? theme.peak
-                    : r == trailRow ? theme.trail
-                    : r < litRows ? theme.lit
+                let audio = r == peakRow ? shade(theme.peak, r)
+                    : r == trailRow ? shade(theme.trail, r)
+                    : r < litRows ? shade(theme.lit, r)
                     : .off
                 guard let effect else { return audio }
                 let ink = EffectPattern.accent(effect, band: b, row: r, bands: bands, rows: rows)
                 if ink == .off { return effect.kind.hidesAudio ? .off : audio }
                 if effect.kind.drawsBehindAudio && audio.a > 0 { return audio }
-                return Self.color(of: ink, theme: theme)
+                return shade(Self.color(of: ink, theme: theme), r)
             }
         }
 
@@ -161,9 +168,14 @@ public struct CellGrid: Sendable {
         }
     }
 
+    /// Without the dark panel behind it, the unlit grid draws this much stronger to stay visible on the desktop.
+    static let bareGridBoost: Float = 1.8
+    /// Renderers treat a segment at 0.3 alpha or more as lit.
+    static let maxGhost: Float = 0.28
+
     static func ghost(_ ghost: RGBA, row: Int, rows: Int) -> RGBA {
         var g = ghost
-        g.a *= 1 - 0.45 * Float(row) / Float(max(1, rows - 1))
+        g.a *= 1 - 0.6 * Float(row) / Float(max(1, rows - 1))
         return g
     }
 
