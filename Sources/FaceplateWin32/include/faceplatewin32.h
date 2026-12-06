@@ -153,6 +153,18 @@ int32_t fp_open_file_dialog(const char *title, char *path, int32_t pathLength);
 /// The save dialog, starting from `suggestedName`. Returns 1 and fills `path` when the user picked a place.
 int32_t fp_save_file_dialog(const char *title, const char *suggestedName, char *path, int32_t pathLength);
 
+// MARK: Updating
+
+/// Fetches `url` over HTTPS into the file at `path`, following redirects. Blocks, so call it off the main thread.
+/// Returns 1 on a 200 answer, else 0 with `error` filled.
+int32_t fp_http_get(const char *url, const char *path, char *error, int32_t errorLength);
+/// A question with OK and Cancel. Returns 1 for OK.
+int32_t fp_confirm(const char *title, const char *text);
+/// The full path of the running exe, as UTF-8.
+void fp_exe_path(char *path, int32_t pathLength);
+/// Waits until the process quits, or until `milliseconds` pass. Returns at once when there's no such process.
+void fp_wait_for_process(uint32_t pid, int32_t milliseconds);
+
 // MARK: Open at Login
 
 int32_t fp_login_item_enabled(void);

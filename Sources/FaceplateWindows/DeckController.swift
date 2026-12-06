@@ -26,6 +26,11 @@ final class DeckController {
     private var menuAt: Double?
     private lazy var menu = TrayMenu(deck: self)
     private(set) lazy var settings = SettingsWindow(deck: self)
+    private(set) lazy var updater: Updater = {
+        let updater = Updater(deck: self)
+        updater.onChange = { [unowned self] in settings.deckChanged() }
+        return updater
+    }()
 
     enum StartError: Error, CustomStringConvertible {
         case window(String)
@@ -179,8 +184,10 @@ final class DeckController {
             smoke.done(["frames drawn: \(framesDrawn)", "status: \(statusText)",
                         "window: \(f.x), \(f.y), \(f.width) x \(f.height) at scale \(fp_deck_scale(deck))",
                         "audio apps: \(AudioApp.running().map(\.name))",
-                        "now playing: \(fp_now_playing(nil, 0, nil, 0) != 0 ? "a track" : "nothing")"])
+                        "now playing: \(fp_now_playing(nil, 0, nil, 0) != 0 ? "a track" : "nothing")",
+                        "version: \(updater.flow.versionText)", "updates: \(updater.flow.statusText)"])
         }
+        updater.poll()
         let dt = min(0.1, dt)
         let frame = config.needsAudio ? feed.frame(dt: dt) : .silent(bands: 0)
         if config.menuBarShowsBars { tray.show(frame, theme: config.displayTheme, width: config.menuBarWidth, on: deck) }

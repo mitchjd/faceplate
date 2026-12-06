@@ -18,8 +18,11 @@ feature is designed to be shared first.
   `gh run download <id> -n windows-smoke` fetches them. The runner has no sound device, so audio capture fails there.
 - `scripts/stats.sh` shows downloads per release file, stars and the last 14 days of traffic, and appends a dated
   line to `build/stats.csv`, since GitHub keeps traffic for 14 days only.
-- Releasing: push a tag such as `v0.2.0`. CI publishes `Faceplate-v0.2.0-mac.zip` and
-  `Faceplate-v0.2.0-windows-x64.zip` as a GitHub release. Neither app is signed by a paid certificate yet.
+- Releasing: push a tag such as `v0.2.0`. CI publishes `Faceplate-v0.2.0-mac.zip`,
+  `Faceplate-v0.2.0-windows-x64.zip` and their `SHA256SUMS.txt` as a GitHub release. The apps update from these, so
+  keep the names. Neither app is signed by a paid certificate yet. CI signs the Mac app with a self-signed
+  certificate (`scripts/mac-signing.sh`, from the `MAC_SIGNING_P12` and `MAC_SIGNING_PASSWORD` secrets) so updates
+  keep the audio permission; without the secrets it signs ad hoc.
 
 ## Checking changes in the real app
 
@@ -101,6 +104,15 @@ Each script saves your settings, sets up a fixed test deck with generated music,
   They hide the bars while they play and switch afterglow off, which smears moving letters. The scheduler owns
   everything that plays over the floor: random effects (timed to beats and drops from `PulseDetector`), intros,
   the clock and demo mode in silence, titles from `.trackChanged`, and power-off at quit.
+- **Updates come from GitHub releases.** `UpdateFlow` in FaceplateCore checks the latest release at launch and
+  daily (`checksForUpdates`), picks the platform's zip, checks it against `SHA256SUMS.txt` with its own SHA-256
+  (no CryptoKit on Windows) and says what the menu and settings show. Nothing installs until the user picks it.
+  The Mac unpacks with ditto, checks the bundle's id, version and signature, swaps it in with `replaceItemAt` and
+  relaunches once the old process has quit. Windows fetches with WinHTTP, unpacks with its own `tar.exe`, renames
+  each running file to `.old` (Windows allows renaming, not overwriting), moves the new one in, rolls back on
+  failure, and starts the new exe with `-waitFor <pid>`; the next launch deletes the `.old` files. Its version is
+  `version.txt` beside the exe. Builds made outside a release (0.0.0, `dev`) never update. Both apps take
+  `-installUpdate <zip>` to install a local zip without a release, and CI's Windows smoke test uses it.
 - **Track titles need each OS's "now playing".** macOS 15.4 closed MediaRemote to other apps, so the Mac listens
   for Music's and Spotify's distributed notifications (`NowPlayingWatcher`), and other players' titles don't
   show. Windows reads the system media controls through WinRT's COM interfaces in `nowplaying.cpp`.
@@ -116,6 +128,9 @@ Each script saves your settings, sets up a fixed test deck with generated music,
 - The Windows app is checked only by CI's smoke test so far. Audio capture, per-app capture, click-through
   (layered window plus DirectComposition) and DPI changes across monitors still need a real PC.
 - Track titles on Windows are checked only by CI compiling them. The smoke report says whether a track plays.
+- Updating on Windows is checked only by CI's smoke test, which installs the packed zip over a copy of the app.
+  A real download and the confirmation dialog still need a real PC. Updating needs the app's folder to be one the
+  user can change, so a copy extracted into Program Files can't update itself.
 - Roadmap: Resize… on Windows for a click-through deck.
 
 ## Architecture: shared core, thin platform layers

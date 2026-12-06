@@ -9,8 +9,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     let model: SettingsModel
     private var window: NSWindow?
 
-    init(deck: DeckController) {
-        model = SettingsModel(deck: deck)
+    init(deck: DeckController, updater: Updater) {
+        model = SettingsModel(deck: deck, updater: updater)
     }
 
     /// Opens the window, on `page` if given.
@@ -44,12 +44,18 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var openAtLogin = LoginItem.isEnabled
     @Published var page = SettingsPage.ID.general
     @Published private(set) var adjustingSize = false
+    @Published private(set) var updates: UpdateFlow
     let deck: DeckController
+    let updater: Updater
 
-    init(deck: DeckController) {
+    init(deck: DeckController, updater: Updater) {
         self.deck = deck
+        self.updater = updater
         config = deck.config
+        updates = updater.flow
     }
+
+    func updatesChanged() { updates = updater.flow }
 
     func update(_ change: (inout DeckConfig) -> Void) { deck.update(change) }
     func deckChanged() {
@@ -203,6 +209,19 @@ private struct SettingRow: View {
                     Button("Export…") { SharedFiles.export(from: model.deck) }
                 }
             } label: { label }
+        case .updates:
+            LabeledContent {
+                if let action = model.updates.actionTitle {
+                    Button(action) { model.updater.perform() }
+                } else if model.updates.canUpdate {
+                    ProgressView().controlSize(.small)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.updates.versionText)
+                    Text(model.updates.statusText).font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

@@ -64,6 +64,15 @@ When Faceplate asks to record system audio, click **Allow**.
 `Faceplate` folder and run `Faceplate.exe`. Keep the files next to it: they're what it needs to run. The app isn't
 signed yet, so Windows SmartScreen may warn about an unrecognized app. Click **More info**, then **Run anyway**.
 
+### Updating
+
+Faceplate checks for a new version when it starts and once a day. When there is one, the menu shows
+**Install Update…**. Choose it, and Faceplate downloads the new version, checks it arrived whole, replaces itself
+and restarts, with your settings as they were. You can also check from **Settings > General > Updates**, or turn
+the daily check off there. On a Mac, keep Faceplate in your Applications folder so it can replace itself.
+
+Versions before 0.5.0 can't update themselves: download 0.5.0 by hand once, and it updates from then on.
+
 ## Build it yourself
 
 On a Mac it takes a couple of minutes.
@@ -134,13 +143,13 @@ Running `Faceplate.exe` again while it's running brings back a hidden deck.
 
 ## Privacy
 
-Faceplate analyzes audio on your Mac as it plays, turning it into bar heights. It doesn't record, save or send audio anywhere, and it doesn't connect to the internet.
+Faceplate analyzes audio on your Mac as it plays, turning it into bar heights. It doesn't record, save or send audio anywhere. The only time it connects to the internet is to ask GitHub for the latest release and download it, which you can turn off in **Settings > General > Updates**. It sends nothing about you or your Mac beyond what any web request carries.
 
 ## Known limitations
 
 - **Safari and some other apps can't be picked on their own yet.** Safari, Raycast and other apps built on Apple's WebKit play sound through a shared system process, so Faceplate can't tell them apart. Choose **All System Audio** to see them. Chrome, Spotify, Music and most other apps work fine.
 - **Track titles on a Mac come only from Music and Spotify.** Since macOS 15.4, other apps can't read what the system says is playing, and only those two players announce their tracks to other apps.
-- **Rebuilding asks for permission again.** If you build Faceplate from source more than once, macOS treats each build as a new app and asks for audio access again.
+- **Rebuilding asks for permission again.** If you build Faceplate from source more than once, macOS treats each build as a new app and asks for audio access again. Releases are all signed with the same certificate, so updating keeps the permission, except the first update from 0.4.0 or earlier, which asks once more.
 
 ## What's next
 

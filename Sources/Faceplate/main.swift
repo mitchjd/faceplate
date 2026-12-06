@@ -16,14 +16,17 @@ do {
     alert.runModal()
     exit(1)
 }
-let settingsWindow = SettingsWindow(deck: deck)
-let menu = MenuController(deck: deck) { settingsWindow.show() }
+let updater = Updater(deck: deck)
+let settingsWindow = SettingsWindow(deck: deck, updater: updater)
+let menu = MenuController(deck: deck, updater: updater) { settingsWindow.show() }
 deck.onChange = { config in
     settings.decks[0] = config
     SettingsStore.save(settings)
     menu.deckChanged()
     settingsWindow.model.deckChanged()
+    updater.checkIfDue()
 }
+updater.onChange = { settingsWindow.model.updatesChanged() }
 
 /// Opening Faceplate again from Finder or Launchpad brings the deck back. That's the way in if the
 /// menu bar is too full to show Faceplate's icon.
@@ -50,7 +53,10 @@ let appDelegate = AppDelegate()
 app.delegate = appDelegate
 // Start once the window and menu bar item are on screen. The tap itself is made off the main thread,
 // so the deck keeps drawing while the system audio permission prompt waits.
-DispatchQueue.main.async { deck.start() }
+DispatchQueue.main.async {
+    deck.start()
+    updater.start()
+}
 
 
 // For checking imports without the open panel: `open Faceplate.app --args -importFile /path/to/file.faceplate.json`.
@@ -69,6 +75,12 @@ if let raw = UserDefaults.standard.string(forKey: "playEffect"),
 // For checking the settings window without the menu: `open Faceplate.app --args -openSettings effects`
 if let raw = UserDefaults.standard.string(forKey: "openSettings") {
     DispatchQueue.main.async { settingsWindow.show(page: SettingsPage.ID(rawValue: raw)) }
+}
+
+// For checking updates without a release: `open Faceplate.app --args -installUpdate /path/to/Faceplate.zip`
+// replaces this Faceplate.app with the one in the zip and restarts.
+if let path = UserDefaults.standard.string(forKey: "installUpdate") {
+    DispatchQueue.main.async { updater.installLocal(URL(fileURLWithPath: path)) }
 }
 
 // For screenshots of the menu bar menu: `Faceplate -openMenu 5` opens it after 5 seconds.

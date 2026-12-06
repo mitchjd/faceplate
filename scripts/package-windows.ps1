@@ -24,6 +24,8 @@ $dist = "build\Faceplate"
 Remove-Item -Recurse -Force $dist -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dist | Out-Null
 Copy-Item ".build\release\FaceplateWindows.exe" "$dist\Faceplate.exe"
+# The app reads its version from here to know whether a release is newer. "dev" never updates.
+Set-Content "$dist\version.txt" $Version -NoNewline
 
 # The Swift runtime: the standard library, Foundation and its ICU data, Dispatch, and friends.
 $swiftCore = (where.exe swiftCore.dll | Select-Object -First 1)

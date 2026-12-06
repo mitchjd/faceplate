@@ -21,6 +21,10 @@ final class TrayMenu {
             switch entry {
             case .status:
                 item(root, deck.statusText, disabled: true)
+            case .update:
+                if let (title, enabled) = deck.updater.flow.trayTitle {
+                    item(root, title, disabled: !enabled) { [deck] in deck.updater.perform() }
+                }
             case .showHideDeck:
                 item(root, config.deckHidden ? "Show Deck" : "Hide Deck") { [deck] in deck.update { $0.deckHidden.toggle() } }
             case .setting(let id):
@@ -104,6 +108,10 @@ final class TrayMenu {
         case .library:
             item(menu, "Import Themes…") { [deck] in SharedFiles.importFile(into: deck) }
             item(menu, "Export Current Theme…") { [deck] in SharedFiles.export(from: deck) }
+        case .updates:
+            if let action = deck.updater.flow.actionTitle {
+                item(menu, action) { [deck] in deck.updater.perform() }
+            }
         }
     }
 

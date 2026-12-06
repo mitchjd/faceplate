@@ -12,7 +12,7 @@ public enum SettingsLayout {
 
     /// The menu bar menu: the everyday settings. Everything else is in the settings window.
     public static let trayMenu: [TrayEntry] = [
-        .status, .showHideDeck, .separator,
+        .status, .update, .showHideDeck, .separator,
         .platform(.audioSource), .separator,
         .setting(.theme), .setting(.background), .setting(.clickThrough), .separator,
         .openSettings, .separator,
@@ -45,6 +45,11 @@ public enum SettingsLayout {
         ]),
         SettingsGroup(title: "Performance", items: [
             .choice(.frameRate, "Frame Rate", \.frameRate, FrameRate.allCases.map { ($0.displayName, $0) }),
+        ]),
+        SettingsGroup(title: "Updates", items: [
+            SettingItem(.updates, "Version", control: .platform(.updates)),
+            .toggle(.checkForUpdates, "Check for Updates Automatically", \.checksForUpdates,
+                    detail: "Looks for a new release on GitHub when Faceplate starts and once a day. Nothing installs until you choose to."),
         ]),
     ])
 
@@ -181,6 +186,7 @@ public struct SettingsGroup: Sendable {
 
 public enum SettingID: Hashable, Sendable {
     case audioSource, alwaysOnTop, clickThrough, opacity, size, orientation, openAtLogin, frameRate
+    case updates, checkForUpdates
     case theme, style, background, gradient, frequencyLabels, bassTrail, sideMeters, clock, trackTitles, demo
     case library, removeTheme(String), removeStyle(String), removePicture(String), picture(String)
     case glow, afterglow, scanlines, saturation, resetLook
@@ -260,12 +266,17 @@ public enum PlatformSetting: Sendable {
     case playEffect
     /// Import a `FaceplateFile` the user picks, and export the current theme as one. The OS supplies the file dialogs.
     case library
+    /// The running version, `UpdateFlow.statusText` under it, and a button for `UpdateFlow.action`.
+    /// The platform fetches and installs.
+    case updates
 }
 
 /// One line of the menu bar menu.
 public enum TrayEntry: Sendable, Equatable {
     /// What the deck is listening to, or why it isn't.
     case status
+    /// `UpdateFlow.trayTitle`, shown only while an update is on offer or installing.
+    case update
     case showHideDeck
     case setting(SettingID)
     case platform(PlatformSetting)
