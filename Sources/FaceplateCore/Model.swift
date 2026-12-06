@@ -499,6 +499,8 @@ public struct DeckConfig: Hashable, Codable, Sendable {
     public var importedThemes: [Theme] = []
     /// Display styles the user imported, offered after `SpectrumStyle.presets`.
     public var importedStyles: [NamedStyle] = []
+    /// Look for a new release at launch and once a day. Nothing installs until the user picks it.
+    public var checksForUpdates: Bool = true
 
     public static let `default`: DeckConfig = {
         var config = DeckConfig(
@@ -630,6 +632,7 @@ extension DeckConfig {
         gradient = try c.decodeIfPresent(Bool.self, forKey: .gradient) ?? d.gradient
         importedThemes = try c.decodeIfPresent([Theme].self, forKey: .importedThemes) ?? d.importedThemes
         importedStyles = try c.decodeIfPresent([NamedStyle].self, forKey: .importedStyles) ?? d.importedStyles
+        checksForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checksForUpdates) ?? d.checksForUpdates
         // Before tweaks were per theme, one tweak applied to every theme. It now belongs to the saved theme.
         if let shared = try decoder.container(keyedBy: LegacyKeys.self)
             .decodeIfPresent(LookAdjustment.self, forKey: .lookAdjustment), lookAdjustments.isEmpty {

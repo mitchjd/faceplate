@@ -201,6 +201,11 @@ final class SettingsWindow {
             return .buttons(item.title, item.detail, ["Import…", "Export…"]) { [deck] i in
                 if i == 0 { SharedFiles.importFile(into: deck) } else { SharedFiles.export(from: deck) }
             }
+        case .updates:
+            // While a check or download runs there's nothing to press, so the row is just its status.
+            let flow = deck.updater.flow
+            guard let action = flow.actionTitle else { return .note("\(flow.versionText). \(flow.statusText)") }
+            return .buttons(flow.versionText, flow.statusText, [action]) { [deck] _ in deck.updater.perform() }
         }
     }
 }

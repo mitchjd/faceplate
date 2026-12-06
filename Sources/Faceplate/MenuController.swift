@@ -8,11 +8,13 @@ import FaceplateCore
 final class MenuController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let deck: DeckController
+    private let updater: Updater
     private let meter: MenuBarMeter
     private let openSettings: () -> Void
 
-    init(deck: DeckController, openSettings: @escaping () -> Void) {
+    init(deck: DeckController, updater: Updater, openSettings: @escaping () -> Void) {
         self.deck = deck
+        self.updater = updater
         self.openSettings = openSettings
         meter = MenuBarMeter(button: statusItem.button!)
         super.init()
@@ -45,6 +47,10 @@ final class MenuController: NSObject, NSMenuDelegate {
             switch entry {
             case .status:
                 menu.addItem(disabled(deck.statusText))
+            case .update:
+                if let (title, enabled) = updater.flow.trayTitle {
+                    menu.addItem(enabled ? ActionItem(title) { [updater] in updater.perform() } : disabled(title))
+                }
             case .showHideDeck:
                 menu.addItem(ActionItem(config.deckHidden ? "Show Deck" : "Hide Deck") { [deck] in deck.update { $0.deckHidden.toggle() } })
             case .setting(let id):
@@ -122,6 +128,10 @@ final class MenuController: NSObject, NSMenuDelegate {
         case .library:
             menu.addItem(ActionItem("Import Themes…") { [deck] in SharedFiles.importFile(into: deck) })
             menu.addItem(ActionItem("Export Current Theme…") { [deck] in SharedFiles.export(from: deck) })
+        case .updates:
+            if let action = updater.flow.actionTitle {
+                menu.addItem(ActionItem(action) { [updater] in updater.perform() })
+            }
         }
     }
 

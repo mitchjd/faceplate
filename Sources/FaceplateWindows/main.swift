@@ -2,8 +2,17 @@ import Foundation
 import FaceplateCore
 import FaceplateWin32
 
+let arguments = CommandLine.arguments
+
+// Started by an update: the old version is still quitting, and only one Faceplate runs at a time.
+if let i = arguments.firstIndex(of: "-waitFor"), i + 1 < arguments.count, let pid = UInt32(arguments[i + 1]) {
+    fp_wait_for_process(pid, 30_000)
+}
+
 // Another Faceplate is running. It has been told to show its deck.
 guard fp_init() != 0 else { exit(0) }
+// The files an update moved aside, now that the version that used them has quit.
+Updater.cleanUp()
 
 var settings = SettingsStore.load()
 let deck: DeckController
@@ -21,8 +30,6 @@ deck.onChange = { config in
 // NeonDeck, Faceplate's old name, may still be set to open at login.
 _ = fp_login_item_take_over_legacy()
 deck.start()
-
-let arguments = CommandLine.arguments
 
 // For checking imports without the open dialog: `Faceplate.exe -importFile theme.faceplate.json`.
 // It changes the saved settings, as importing from the menu does.
@@ -50,8 +57,16 @@ if let i = arguments.firstIndex(of: "-openMenu"), i + 1 < arguments.count, let d
     deck.openMenu(after: delay)
 }
 
+// For checking updates without a release: `Faceplate.exe -installUpdate Faceplate.zip` installs that zip over this
+// Faceplate and restarts. A `-smoke` run goes to the restarted one, so CI checks the version it installed.
+let installing = arguments.firstIndex(of: "-installUpdate").flatMap { i in i + 1 < arguments.count ? arguments[i + 1] : nil }
+if let installing {
+    let smoke = arguments.firstIndex(of: "-smoke").map { Array(arguments[$0...].prefix(3)) } ?? []
+    deck.updater.installLocal(URL(fileURLWithPath: installing), relaunchArguments: smoke)
+}
+
 // For CI: `Faceplate.exe -smoke 8 report.txt` writes a short report after 8 seconds and quits.
-if let i = arguments.firstIndex(of: "-smoke"), i + 2 < arguments.count, let seconds = Double(arguments[i + 1]) {
+if installing == nil, let i = arguments.firstIndex(of: "-smoke"), i + 2 < arguments.count, let seconds = Double(arguments[i + 1]) {
     let report = arguments[i + 2]
     deck.smokeTest(after: seconds) { lines in
         try? lines.joined(separator: "\n").write(toFile: report, atomically: true, encoding: .utf8)
