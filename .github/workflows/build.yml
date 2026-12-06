@@ -48,6 +48,10 @@ jobs:
 
   mac:
     runs-on: macos-latest
+    env:
+      # Absent on forks' pull requests, which then sign ad hoc.
+      MAC_SIGNING_P12: ${{ secrets.MAC_SIGNING_P12 }}
+      MAC_SIGNING_PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - name: Pick the newest Xcode
@@ -57,9 +61,13 @@ jobs:
           swift --version
       - name: Test FaceplateCore
         run: swift run FaceplateCoreTests
+      - name: Load the signing certificate
+        if: env.MAC_SIGNING_P12 != ''
+        run: scripts/mac-signing.sh
       - name: Build and pack
         run: |
           VERSION="${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}" scripts/bundle.sh
+          codesign -dvv -r- build/Faceplate.app 2>&1 | grep -E "Authority|Signature=|designated"
           ditto -c -k --keepParent build/Faceplate.app "build/Faceplate-${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}-mac.zip"
       - uses: actions/upload-artifact@v7
         with:
@@ -77,7 +85,11 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # The apps check their download against this before installing an update.
+      - name: Write checksums
+        working-directory: dist
+        run: sha256sum *.zip | tee SHA256SUMS.txt
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/*.zip --repo "${{ github.repository }}" --title "Faceplate ${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist/*.zip dist/SHA256SUMS.txt --repo "${{ github.repository }}" --title "Faceplate ${{ github.ref_name }}" --generate-notes

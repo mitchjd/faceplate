@@ -2,9 +2,12 @@
 # Builds Faceplate.app into build/ from the SwiftPM release binary.
 # macOS asks for system audio permission per signed app bundle, so the app must be a signed bundle.
 # Usage: scripts/bundle.sh [--open]. VERSION=v0.2.0 stamps that version; CI passes the release tag.
+# SIGN_IDENTITY names a certificate to sign with (CI uses scripts/mac-signing.sh's). Without one the signature is ad hoc,
+# which macOS ties to this exact build, so it asks for audio permission again after each rebuild.
 set -eu
 VERSION=${VERSION:-0.0.0}
 VERSION=${VERSION#v}
+SIGN_IDENTITY=${SIGN_IDENTITY:--}
 
 cd "$(dirname "$0")/.."
 swift build -c release --product Faceplate
@@ -36,7 +39,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-codesign --force --sign - "$APP"
+codesign --force --sign "$SIGN_IDENTITY" "$APP"
 echo "Built $APP"
 
 if [ "${1:-}" = "--open" ]; then
